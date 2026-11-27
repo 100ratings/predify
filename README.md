@@ -75,17 +75,20 @@ Uma gravação real só acontece quando você toca no botão Atualizar playlist
 
 ## Atualizações do app
 
-Ajustes mostra a versão instalada e o botão Atualizar o app
-O app consulta version.json a cada segundo enquanto está visível e online, sem sobrepor consultas
-Ao detectar uma nova compilação ele avisa, o usuário toca no botão para atualizar
-A atualização preserva localStorage, catálogo e conexão Spotify
-A verificação ocorre imediatamente ao abrir ou voltar ao app e depois a cada 60 segundos enquanto o app está visível e online, sem consultas em segundo plano
+Ajustes mostra a versão instalada, o estado, o botão Verificar e o botão Atualizar o app
+O app consulta version.json uma vez em cada execução inicial real da página, sem checagens periódicas nem consultas ao retornar do segundo plano ou reconectar a internet
+Uma versão superior pode ser aplicada automaticamente somente na abertura visível, antes de qualquer interação e quando o app está seguro para recarregar
+Durante apresentações, envios, importações, conexão OAuth ou após começar a usar o app, a atualização fica disponível para aplicação manual
+Verificar consulta sem recarregar, Atualizar o app prepara o service worker e recarrega com versão e timestamp na URL
+O marcador da compilação evita ciclos se a hospedagem ainda entregar HTML antigo
+A atualização preserva localStorage, catálogo, abertura, conexão Spotify, chave remota, histórico e o funcionamento offline
+Uma página suspensa pelo iOS e restaurada em memória não faz nova checagem automática
 
 Antes de cada publicação, rode `npm run release` para incrementar a versão e renovar as referências dos arquivos
 Envie todos os arquivos modificados juntos, incluindo version.json, version.js, package.json e sw.js
 
 Sem abertura configurada, é possível testar e enviar somente o nome, por exemplo Ca com músicas cadastradas em C e A
-O botão Atualizar o app só é habilitado quando o descritor remoto indica uma compilação diferente da instalada
+O botão Atualizar o app só é habilitado quando a versão remota é superior à instalada e não há operação protegida em andamento
 Gestos de zoom, incluindo pinça e duplo toque, estão bloqueados na interface
 
 ## Seleção A a Z e resolução verificada no Spotify

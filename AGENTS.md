@@ -9,7 +9,10 @@ Before publishing a functional or visual update:
 3. Publish all changed release files together, including package.json, version.json, version.js, HTML, updated imports and sw.js
 4. Verify deployment and the version shown in Ajustes
 
-Keep the 60-second version check while the app is visible and online, check immediately at startup and when the app becomes visible again, avoid overlapping requests, and never reload automatically during use
+Check version.json once on a real startup and on explicit Verificar only, no periodic version checks or foreground/online-triggered checks
+Auto-apply only during the initial untouched visible startup window when safe, never during remote sessions, unknown remote state, sends, OAuth callback or edits
+Manual Verificar only updates status and availability, Atualizar o app applies the detected newer semantic version via versioned URL and refreshed service worker
+Keep the app-update build marker to prevent reload loops when obsolete HTML is returned, preserve localStorage/IndexedDB and the existing offline cache policy
 The Atualizar o app button applies updates without clearing localStorage, credentials or catalog
 Never commit Spotify tokens or Client Secret
 
