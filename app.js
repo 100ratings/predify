@@ -1,20 +1,20 @@
-import { deliveryTimingSummary } from './delivery-timing.js?v=1.3.29';
-import { createUpdateAttempt, finishUpdateAttempt, updateAttemptError, createUpdateAttemptStore, ATTEMPT_ORIGINS, ATTEMPT_RESULTS } from './update-attempt.js?v=1.3.29';
-import { sendBlockReasons } from './send-diagnostics.js?v=1.3.29';
-import { createPlaylistCache, PLAYLIST_CACHE_KEY } from './playlist-cache.js?v=1.3.29';
-import { recordDiagnostic, diagnosticReport, diagnosticFetch, diagnosticSummary, spotifyDailyHistory, beginDiagnosticTest, endDiagnosticTest, currentDiagnosticTest } from './diagnostics.js?v=1.3.29';
-import { ALPHABET, MAX_TRACKS_PER_LETTER, MIN_TRACKS_PER_LETTER, catalogHealth, DEFAULT_PHRASE, letters, emptyCatalog, spotifyId, cleanTrack, validateCatalog, validateOpening, validateOpeningDraft, openingConflicts, checkOpeningCandidate, buildSequence, moveCatalogTrack } from './engine.js?v=1.3.29';
-import { SEARCH_PAGE_SIZE, searchPage } from './catalog-search.js?v=1.3.29';
-import { SUGGESTIONS } from './suggestions.js?v=1.3.29';
-import { auth, connect, disconnect, finishLogin, myPlaylists, trackFromLink, playlistTracks, playlistCoverImages, replacePlaylist, searchTracks, resolveCatalogCandidate } from './spotify.js?v=1.3.29';
-import { validateCandidateCatalog } from './catalog-import.js?v=1.3.29';
-import { playlistCoverAssets } from './playlist-cover.js?v=1.3.29';
-import { sameSong, removeCatalogSlot, applySuggestedTrack } from './catalog-actions.js?v=1.3.29';
-import { preventZoom } from './zoom.js?v=1.3.29';
-import { watchAppUpdates } from './updates.js?v=1.3.29';
-import { viewportLayout, keyboardComposerScrollDelta, MANUAL_KEYBOARD_OFFSET_PX } from './viewport.js?v=1.3.29';
-import { validInjectId, INJECT_ID_KEY, fetchInjectSelection, createInjectMonitor } from './inject.js?v=1.3.29';
-import { remoteKey, saveRemoteKey, consumeRemoteLink, remoteRequest, REMOTE_KEY_STORAGE, isNewRemoteConfirmation, remoteStatusInterval } from './remote.js?v=1.3.29';
+import { deliveryTimingSummary } from './delivery-timing.js?v=1.3.30';
+import { createUpdateAttempt, finishUpdateAttempt, updateAttemptError, createUpdateAttemptStore, ATTEMPT_ORIGINS, ATTEMPT_RESULTS } from './update-attempt.js?v=1.3.30';
+import { sendBlockReasons } from './send-diagnostics.js?v=1.3.30';
+import { createPlaylistCache, PLAYLIST_CACHE_KEY } from './playlist-cache.js?v=1.3.30';
+import { recordDiagnostic, diagnosticReport, diagnosticFetch, diagnosticSummary, spotifyDailyHistory, beginDiagnosticTest, endDiagnosticTest, currentDiagnosticTest } from './diagnostics.js?v=1.3.30';
+import { ALPHABET, MAX_TRACKS_PER_LETTER, MIN_TRACKS_PER_LETTER, catalogHealth, DEFAULT_PHRASE, letters, emptyCatalog, spotifyId, cleanTrack, validateCatalog, validateOpening, validateOpeningDraft, openingConflicts, checkOpeningCandidate, buildSequence, moveCatalogTrack } from './engine.js?v=1.3.30';
+import { SEARCH_PAGE_SIZE, searchPage } from './catalog-search.js?v=1.3.30';
+import { SUGGESTIONS } from './suggestions.js?v=1.3.30';
+import { auth, connect, disconnect, finishLogin, myPlaylists, trackFromLink, playlistTracks, playlistCoverImages, replacePlaylist, searchTracks, resolveCatalogCandidate } from './spotify.js?v=1.3.30';
+import { validateCandidateCatalog } from './catalog-import.js?v=1.3.30';
+import { playlistCoverAssets } from './playlist-cover.js?v=1.3.30';
+import { sameSong, removeCatalogSlot, applySuggestedTrack } from './catalog-actions.js?v=1.3.30';
+import { preventZoom } from './zoom.js?v=1.3.30';
+import { watchAppUpdates } from './updates.js?v=1.3.30';
+import { viewportLayout, keyboardComposerScrollDelta, MANUAL_KEYBOARD_OFFSET_PX } from './viewport.js?v=1.3.30';
+import { validInjectId, INJECT_ID_KEY, fetchInjectSelection, createInjectMonitor } from './inject.js?v=1.3.30';
+import { remoteKey, saveRemoteKey, consumeRemoteLink, remoteRequest, REMOTE_KEY_STORAGE, isNewRemoteConfirmation, remoteStatusInterval } from './remote.js?v=1.3.30';
 try { consumeRemoteLink(); } catch { /* A malformed pairing link must not break the app */ }
 let remoteState = { active: false };
 let remoteBusy = false, remoteReading = false, remoteUnknown = !!remoteKey();
@@ -631,7 +631,7 @@ async function sendSequenceToSpotify(submittedWord, tracks, { inject = false } =
       }
     } else {
       // Manual mode keeps the original fresh backup behavior
-      const previous = await playlistTracks(target);
+      const previous = await playlistTracks(target, { retryBackup503: true });
       localStorage.setItem('predify.last-backup', JSON.stringify({
         playlist: target, name: selected.name, time: new Date().toISOString(),
         uris: previous.map(track => track.uri)

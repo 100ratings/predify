@@ -1,7 +1,7 @@
-import { recordDiagnostic, spotifyOperation, diagnosticFetch } from './diagnostics.js?v=1.3.29';
-import { spotifyId, cleanTrack } from './engine.js?v=1.3.29';
-import { candidateScore } from './catalog-import.js?v=1.3.29';
-import { searchQuery, matchingTracks } from './catalog-search.js?v=1.3.29';
+import { recordDiagnostic, spotifyOperation, diagnosticFetch } from './diagnostics.js?v=1.3.30';
+import { spotifyId, cleanTrack } from './engine.js?v=1.3.30';
+import { candidateScore } from './catalog-import.js?v=1.3.30';
+import { searchQuery, matchingTracks } from './catalog-search.js?v=1.3.30';
 export const CLIENT_ID = 'ea812e9b0ada47778150c48b62bf02ee';
 export const SCOPES = ['playlist-modify-public', 'playlist-modify-private', 'playlist-read-private'];
 const KEY = 'predify.auth.v1';
@@ -133,10 +133,20 @@ export async function playlistCoverImages(id) {
   const images = await api('/playlists/' + id + '/images');
   return Array.isArray(images) ? images : [];
 }
-export async function playlistTracks(id, { preserveUnavailable = false } = {}) {
+export async function playlistTracks(id, { preserveUnavailable = false, retryBackup503 = false } = {}) {
   const tracks = []; let path = `/playlists/${id}/items?limit=50`;
+  let retried503 = false;
   while (path) {
-    const page = await api(path);
+    let page;
+    try {
+      page = await api(path);
+    } catch (error) {
+      // Only the manual backup opts in, with at most one extra GET across all pages
+      if (!retryBackup503 || retried503 || error.status !== 503) throw error;
+      retried503 = true;
+      await new Promise(resolve => setTimeout(resolve, 1000));
+      page = await api(path);
+    }
     const entries = (page.items || []).map(item => item.item || item.track || null);
     tracks.push(...(preserveUnavailable ? entries : entries.filter(Boolean)));
     path = page.next ? page.next.replace('https://api.spotify.com/v1', '') : null;

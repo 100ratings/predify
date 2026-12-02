@@ -160,7 +160,7 @@ test('overall Spotify confirmation is above remote presentation and the manual c
   const confirmation = success.search(/lastSuccessfulSend\s*=\s*\{/);
   assert.ok(success.indexOf('await replacePlaylist(target, sent)') < confirmation);
   assert.doesNotMatch(success, /let verified|const current = await playlistTracks/);
-  assert.equal((success.match(/await playlistTracks\(target\)/g)||[]).length,1);
+  assert.equal((success.match(/await playlistTracks\(/g)||[]).length,1);
   assert.match(success, /const submittedWord = \$\('person-name'\)\.value\.trim\(\)/);
   assert.match(success, /toast\(error\.message/);
   assert.match(app, /if \(!\$\('update'\)\.disabled\) \$\('update'\)\.click\(\)/);
@@ -189,7 +189,7 @@ test('Inject keeps its four-digit ID and read-only test in the requested setting
   assert.ok(update.indexOf('await replacePlaylist(target, sent)') < update.indexOf('return true;'));
   assert.match(update,/await replacePlaylist\(target, sent\)/);
   assert.match(update,/if \(inject\) throw error/);
-  assert.match(update,/const previous = await playlistTracks\(target\)/);
+  assert.match(update,/const previous = await playlistTracks\(target, \{ retryBackup503: true \}\)/);
   assert.match(update,/playlistItems = sent/);
 });
 

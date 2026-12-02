@@ -143,3 +143,50 @@ test('manual success never erases a newer draft typed while waiting for Spotify'
  assert.equal(f.context.$('person-name').value,'NEXT');assert.equal(renders,0);
  assert.equal(f.context.lastManualSuccessfulSend.word,'TEST');
 });
+
+test('manual backup retries one 503 after one second, then sends exactly one PUT',async()=>{
+ const f=fixture({snapshot_id:'confirmed'});
+ const fetcher=global.fetch;
+ let failedAt, retriedAt;
+ global.fetch=async(url,opts)=>{
+  if(!failedAt){failedAt=Date.now();f.methods.push('GET');return Response.json({error:{message:'Service unavailable'}},{status:503});}
+  if(!retriedAt)retriedAt=Date.now();
+  return fetcher(url,opts);
+ };
+ assert.equal(await f.send('TEST',[after]),true);
+ assert.deepEqual(f.methods,['GET','GET','PUT']);
+ assert.ok(retriedAt-failedAt>=1000);
+ assert.equal(JSON.parse(values.get('predify.last-backup')).uris[0],before.uri);
+ assert.equal(f.context.updateAttemptStore.get().result,'confirmed');
+});
+
+test('two 503 backup failures stop without any PUT and preserve the previous backup',async()=>{
+ const f=fixture({snapshot_id:'unused'});
+ values.set('predify.last-backup','previous');
+ global.fetch=async(url,opts)=>{f.methods.push(opts.method||'GET');return Response.json({error:{}},{status:503});};
+ assert.equal(await f.send('TEST',[after]),false);
+ assert.deepEqual(f.methods,['GET','GET']);
+ assert.equal(f.context.updateAttemptStore.get().result,'backup-failed');
+ assert.equal(values.get('predify.last-backup'),'previous');
+ assert.equal(f.context.lastSuccessfulSend,null);
+});
+
+test('a 503 during the manual PUT is not retried',async()=>{
+ const f=fixture({snapshot_id:'unused'});
+ const fetcher=global.fetch;
+ global.fetch=async(url,opts)=>{
+  if(opts.method==='PUT'){f.methods.push('PUT');return Response.json({error:{}},{status:503});}
+  return fetcher(url,opts);
+ };
+ assert.equal(await f.send('TEST',[after]),false);
+ assert.deepEqual(f.methods,['GET','PUT']);
+ assert.equal(f.context.updateAttemptStore.get().result,'unknown-write');
+});
+
+test('manual backup does not retry a 429 rate limit',async()=>{
+ const f=fixture({snapshot_id:'unused'});
+ global.fetch=async(url,opts)=>{f.methods.push(opts.method||'GET');return Response.json({error:{}},{status:429,headers:{'Retry-After':'60'}});};
+ assert.equal(await f.send('TEST',[after]),false);
+ assert.deepEqual(f.methods,['GET']);
+ assert.equal(f.context.updateAttemptStore.get().result,'rate-limit');
+});

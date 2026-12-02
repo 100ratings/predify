@@ -44,6 +44,7 @@ Keep Inject polling, Spotify actions, all other input fields and the keyboard-cl
 Playlist metadata and up to five playlists of cached contents are saved locally, never fetch Spotify playlists automatically on a normal app launch or token refresh
 Only an explicit reload, first selection without cached contents, or a completed new OAuth connection should fetch playlist data
 Keep the manual pre-send backup fresh and validate the PUT snapshot_id, do not re-read the playlist after sending, cache updates only after an acknowledged write, clear the cache on disconnect or completed new OAuth connection
+Only the manual pre-send backup may retry a Spotify HTTP 503 once after 1000 ms, retry the failed GET page only, never retry a PUT for 503, never add this retry to other playlist reads or the Inject/remote paths
 Cached playlist names, contents and covers may be stale until explicit reload, indicate this in the UI
 
 Diagnostics count HTTP attempts before fetch, responses and network failures separately, never count a cached action or cooldown block as an API request

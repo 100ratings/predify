@@ -107,3 +107,26 @@ test('missing Retry-After is reported as unknown rather than zero seconds', asyn
   try { await assert.rejects(api('/me'), e => e.retryAfter === 60 && /prazo não informado/.test(e.message)); }
   finally { values.delete('predify.spotify.cooldown.v1'); }
 });
+
+test('ordinary playlist reads still fail immediately on a 503',async()=>{
+ const {playlistTracks}=await import('../spotify.js');
+ values.set('predify.auth.v1',JSON.stringify({access_token:'ok',refresh_token:'ok',expires_at:Date.now()+3600000}));
+ let calls=0;
+ global.fetch=async()=>{calls++;return Response.json({error:{}},{status:503});};
+ await assert.rejects(playlistTracks('p'.repeat(22)),e=>e.status===503);
+ assert.equal(calls,1);
+});
+
+test('manual backup retries only the failed page and allows just one retry across pagination',async()=>{
+ const {playlistTracks}=await import('../spotify.js');
+ const id='p'.repeat(22),base='https://api.spotify.com/v1/playlists/'+id+'/items?limit=50';
+ values.set('predify.auth.v1',JSON.stringify({access_token:'ok',refresh_token:'ok',expires_at:Date.now()+3600000}));
+ const requests=[];
+ global.fetch=async url=>{
+  requests.push(url);
+  if(requests.length===2 || requests.length===4)return Response.json({error:{}},{status:503});
+  return Response.json({items:[],next:base+'&offset='+(requests.length===1?50:100)});
+ };
+ await assert.rejects(playlistTracks(id,{retryBackup503:true}),e=>e.status===503);
+ assert.deepEqual(requests,[base,base+'&offset=50',base+'&offset=50',base+'&offset=100']);
+});
