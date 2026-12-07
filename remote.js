@@ -1,4 +1,4 @@
-import { recordDiagnostic, diagnosticFetch, updateRemoteDiagnostics } from './diagnostics.js?v=1.3.30';
+import { recordDiagnostic, diagnosticFetch, updateRemoteDiagnostics } from './diagnostics.js?v=1.3.31';
 let lastDiagnosticState = '';
 export const REMOTE_URL = 'https://predify-inject-lab.omentalistademian.workers.dev';
 export const REMOTE_KEY_STORAGE = 'predify.remote.key.v1';
@@ -19,11 +19,11 @@ export function consumeRemoteLink() {
   history.replaceState(null,'',location.pathname+location.search+'#perform');
   return true;
 }
-export async function remoteRequest(action, body) {
+export async function remoteRequest(action, body, {diagnostics=false}={}) {
   const key = remoteKey();
   if (!key) throw new Error('Conecte o monitor remoto em Ajustes');
   const started = Date.now();
-  const res = await diagnosticFetch('cloudflare-control',action,REMOTE_URL+'/api/'+action,{
+  const res = await diagnosticFetch('cloudflare-control',action,REMOTE_URL+'/api/'+action+(action==='status'&&diagnostics?'?diagnostics=1':''),{
     method:body === undefined ? 'GET' : 'POST', cache:'no-store',credentials:'omit',
     headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},
     ...(body === undefined ? {} : {body:JSON.stringify(body)}),signal:AbortSignal.timeout(12000)

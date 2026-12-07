@@ -49,17 +49,17 @@ Cached playlist names, contents and covers may be stale until explicit reload, i
 
 Diagnostics count HTTP attempts before fetch, responses and network failures separately, never count a cached action or cooldown block as an API request
 Keep browser ledgers isolated per runtime to prevent simultaneous tabs overwriting counters, aggregate retained ledgers on export
-All telemetry must use allowlisted operation labels and numeric counters, never store URLs, query text, Inject values, playlist identifiers, auth headers or bodies
+Technical telemetry must use allowlisted operation labels and counters, never store URLs, playlist identifiers, auth headers or bodies, only the separate private attempt and Inject observation histories may retain input words for opt-in export
 Remote metrics are persisted in the Durable Object and returned through authenticated status, browser snapshots replace previous server snapshots rather than being added repeatedly
 Counter coverage begins at instrumentation deployment, mark possible gaps after interrupted remote checkpoints, never imply these counters are Spotify quota units
 
-Keep diagnosis record/export controls visible, detailed counters and read-only remote test collapsed under Diagnóstico avançado
+Keep the automatic diagnosis export control and optional word inclusion visible, remove manual record start/end controls, detailed counters and read-only remote test collapsed under Diagnóstico avançado
 Do not reintroduce a refresh counters button or direct playlist-link probe without user approval
 Hide the remote key form while paired, provide Alterar conexão to reveal it without disconnecting
 Poll remote status every 60 seconds when confirmed inactive, retain 2.5 seconds while active, unknown or after an error, and immediate explicit checks on startup, foreground and user actions
 
 Record fixed, allowlisted send-block reasons and readiness transitions without changing send guards or recording words, playlist identity or raw error messages
-Force a readiness snapshot when a diagnostic test begins, do not count these local events as HTTP calls
+Capture readiness transitions automatically, do not count these local events as HTTP calls
 Disabled-button pointer events are best effort, never imply a missing pointer event proves the user did not try to send
 
 Keep the daily Spotify Web API counter independent of diagnostic test recording, sum only spotify attempts from this browser and the latest remote daily snapshot
@@ -84,15 +84,15 @@ On cold launch, startup.js sets the idle viewport before body parsing and holds 
 Reveal before awaiting OAuth or any remote response, keep the 3-second fail-open fallback and no-JavaScript visibility, do not add startup Spotify reads or alter the manual keyboard layout
 
 Keep Últimas 3 tentativas de atualização as an independent collapsed section directly below the daily history
-Retain at most three deduplicated attempts ordered by attempt start time, merge manual/local Inject with remote history, migrate the previous single record without clearing it
+Show three deduplicated attempts ordered by attempt start time, retain up to 100 for diagnosis export, merge manual/local Inject with remote history, migrate the previous single record without clearing it
 Persist remote history in existing storage checkpoints only, keep lastAttempt in status for older apps, never let a stale pending snapshot replace a completed result
-Persist its word, origin, time and allowlisted result separately from anonymous diagnostic exports, merge by actual attempt timestamp so stale remote status never overwrites a newer manual attempt
+Persist its word, origin, time and allowlisted result in the private history, include words in exports only on explicit opt-in, merge by actual attempt timestamp so stale remote status never overwrites a newer manual attempt
 Capture only existing send/backup/auth responses, do not add Spotify reads, retries or remote polls when opening the section
 Remote outcomes persist independently of presentation sessions and survive stop/start, mark interrupted or ambiguous writes as unconfirmed, never as success or a guaranteed failure
 
-Remote speed diagnostics retain the last 50 anonymous delivery timelines with Inject poll/detection, attempt preparation, token readiness, actual HTTP dispatch/response and confirmation timestamps
+Remote speed diagnostics retain the last 100 anonymous delivery timelines with Inject poll/detection, attempt preparation, token readiness, actual HTTP dispatch/response and confirmation timestamps
 Capture timestamps around existing operations without adding calls, sleeps or storage writes, retain retries as separate HTTP entries and do not report missing confirmation as success
-Export only allowlisted timestamps, statuses and random run/attempt IDs, never words or credentials, keep timing details under Diagnóstico avançado
+Export only allowlisted diagnostic fields, include input words only on explicit opt-in and never credentials, keep timing details under Diagnóstico avançado
 These measurements do not establish when the source Inject input occurred or when the Spotify client visually refreshed
 
 Remote presentation choices are 15, 30, 60 and 120 minutes, enforce the two-hour maximum on the server too

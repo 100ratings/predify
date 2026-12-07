@@ -1,5 +1,5 @@
-import { MAX_TRACKS_PER_LETTER, letters, cleanTrack } from './engine.js?v=1.3.30';
-import { candidateScore } from './catalog-import.js?v=1.3.30';
+import { MAX_TRACKS_PER_LETTER, letters, cleanTrack } from './engine.js?v=1.3.31';
+import { candidateScore } from './catalog-import.js?v=1.3.31';
 
 export function sameSong(first, second) {
   if (!first || !second) return false;

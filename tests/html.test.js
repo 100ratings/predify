@@ -244,14 +244,14 @@ test('calibrated +10 px manual keyboard position stays after temporary panel rem
   assert.ok(css.includes('.keyboard-open #perform-view.keyboard-manual-offset{transform:translateY(var(--manual-keyboard-offset,0px))}'));
 });
 
-test('diagnostic tools are collapsed, record/export remain visible and obsolete probe controls are removed',()=>{
+test('diagnostic tools are collapsed, export remains visible and obsolete probe controls are removed',()=>{
  const advanced=html.slice(html.indexOf('<details id="diagnostic-advanced"'),html.indexOf('</details>',html.indexOf('<details id="diagnostic-advanced"')));
  assert.match(advanced,/<summary>Diagnóstico avançado<\/summary>/);
  assert.doesNotMatch(advanced,/<details[^>]*\bopen\b/);
  assert.match(advanced,/id="diagnostics-summary"/);
  assert.match(advanced,/id="remote-test"/);
- for(const id of ['diagnostic-begin','diagnostic-end','export-diagnostics']){assert.ok(html.includes('id="'+id+'"'));assert.ok(!advanced.includes('id="'+id+'"'));}
- assert.doesNotMatch(html,/id="(?:diagnostic-refresh|diagnostic-playlist|test-playlist-access|playlist-access-status)"/);
+ for(const id of ['export-diagnostics','diagnostic-include-words']){assert.ok(html.includes('id="'+id+'"'));assert.ok(!advanced.includes('id="'+id+'"'));}
+ assert.doesNotMatch(html,/id="(?:diagnostic-begin|diagnostic-end|diagnostic-refresh|diagnostic-playlist|test-playlist-access|playlist-access-status)"/);
  const app=readFileSync(new URL('../app.js',import.meta.url),'utf8');
  assert.match(app,/\$\('remote-pairing'\)\.hidden = paired && !remoteConfigOpen/);
  assert.match(app,/\$\('remote-configure'\)\.hidden = !paired/);

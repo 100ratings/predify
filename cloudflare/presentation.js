@@ -1,5 +1,5 @@
-import { cleanDeliveryTiming } from '../delivery-timing.js';
-import { createUpdateAttempt, finishUpdateAttempt, cleanUpdateAttempt, mergeUpdateAttempts, updateAttemptError } from '../update-attempt.js';
+import { cleanDeliveryTiming, cleanInjectObservations } from '../delivery-timing.js';
+import { createUpdateAttempt, finishUpdateAttempt, cleanUpdateAttempt, mergeUpdateAttempts, mergeDiagnosticAttempts, diagnosticErrorKind, updateAttemptError } from '../update-attempt.js';
 import { metricKey,metricDay,countAttempt,countResult } from '../request-metrics.js';
 import { DurableObject } from 'cloudflare:workers';
 import { buildSequence, validateCatalog, validateOpening, openingConflicts } from '../engine.js';
@@ -57,10 +57,12 @@ export class PresentationMonitor extends DurableObject {
       this.s = await ctx.storage.get('presentation') || {active:false,phase:'idle'};
       this.lastAttempt = cleanUpdateAttempt(await ctx.storage.get('last-update-attempt'));
       const history = await ctx.storage.get('update-attempt-history');
-      this.attemptHistory = mergeUpdateAttempts(Array.isArray(history)?history:[],this.lastAttempt);
+      this.attemptHistory = mergeDiagnosticAttempts(Array.isArray(history)?history:[],this.lastAttempt);
       this.budget = await ctx.storage.get('budget') || {day:'',attempts:0,activeMs:0};
       this.diag = await ctx.storage.get('diagnostics') || {schema:1,since:Date.now(),totals:{},days:{},runs:[]};
-      this.diag.deliveryTimings=(this.diag.deliveryTimings||[]).map(cleanDeliveryTiming).filter(Boolean).slice(-50);
+      this.diag.deliveryTimings=(this.diag.deliveryTimings||[]).map(cleanDeliveryTiming).filter(Boolean).slice(-100);
+      this.diag.injectObservations=cleanInjectObservations(this.diag.injectObservations,true);
+      for(const observation of this.diag.injectObservations)if(observation.outcome==='preparing'){observation.outcome=this.s.pending?.observationId===observation.id&&this.s.pending.phase!=='sending'?'queued':'interrupted';observation.updatedAt=Date.now();}
       for(const timing of this.diag.deliveryTimings)if(timing.result==='pending'){timing.result='interrupted';timing.finishedAt=Date.now();}
       if ((this.diag.pollCheckpointOpen || this.diag.spotifyCheckpointOpen) && this.s.runId) this.metricRun().possibleGap=true;
       this.diag.pollCheckpointOpen=false; this.diag.spotifyCheckpointOpen=false;
@@ -77,13 +79,28 @@ export class PresentationMonitor extends DurableObject {
     });
   }
   save() {
-    this.attemptHistory = mergeUpdateAttempts(this.attemptHistory,this.lastAttempt);
+    this.attemptHistory = mergeDiagnosticAttempts(this.attemptHistory,this.lastAttempt);
+    if(this.s.runId){
+      const run=this.metricRun();
+      for(const key of ['polls','errors','changes','lastPollAt','lastReadAt'])if(Number.isFinite(this.s[key]))run[key]=this.s[key];
+      run.plannedEndsAt=this.s.endsAt;
+    }
     return this.ctx.storage.put({presentation:this.s,budget:this.budget,diagnostics:this.diag,'last-update-attempt':this.lastAttempt,'update-attempt-history':this.attemptHistory});
   }
   metricRun() {
     let run=this.diag.runs.find(r=>r.id===this.s.runId);
     if(!run){run={id:this.s.runId,startedAt:this.s.startedAt||Date.now(),endedAt:0,testId:this.s.config?.diagnosticTestId||null,mode:this.s.mode||'test',possibleGap:false,metrics:{}};this.diag.runs.push(run);this.diag.runs=this.diag.runs.slice(-20);}
     return run;
+  }
+  observe(kind,fields={}) {
+    const observation={id:crypto.randomUUID(),runId:this.s.runId,at:Date.now(),kind,...fields};
+    (this.diag.injectObservations ||= []).push(observation);
+    this.diag.injectObservations=this.diag.injectObservations.slice(-200);
+    return observation.id;
+  }
+  markObservation(event,outcome,attemptId) {
+    const observation=this.diag.injectObservations?.find(o=>o.id===event?.observationId);
+    if(observation){observation.outcome=outcome;observation.updatedAt=Date.now();if(attemptId)observation.attemptId=attemptId;}
   }
   async trackedFetch(service,operation,url,options,items=0,timing=null) {
     const start=Date.now(),day=metricDay(start),key=metricKey(service,operation,options.method||'GET');
@@ -97,7 +114,7 @@ export class PresentationMonitor extends DurableObject {
     if(service!=='inject'){this.diag.spotifyCheckpointOpen=true;await this.save();}
     if(requestTiming)requestTiming.startedAt=Date.now();
     try{const response=await fetch(url,options);if(requestTiming){requestTiming.responseAt=Date.now();requestTiming.status=response.status;}for(const m of groups)countResult(m,key,response.status,Date.now()-start);return response;}
-    catch(error){if(requestTiming)requestTiming.failedAt=Date.now();for(const m of groups)countResult(m,key,null,Date.now()-start);throw error;}
+    catch(error){if(requestTiming){requestTiming.failedAt=Date.now();requestTiming.errorKind=diagnosticErrorKind(error);}for(const m of groups)countResult(m,key,null,Date.now()-start);throw error;}
     finally{if(service!=='inject'){this.diag.spotifyCheckpointOpen=false;await this.save();}}
   }
   budgetToday() {
@@ -105,9 +122,9 @@ export class PresentationMonitor extends DurableObject {
     if (this.budget.day !== day) this.budget = {day,attempts:0,activeMs:0};
     return this.budget;
   }
-  status() {
+  status(includeArchive=false) {
     const s = this.s;
-    return {updateAttemptSchema:2,lastAttempt:this.lastAttempt,attemptHistory:mergeUpdateAttempts(this.attemptHistory,this.lastAttempt),diagnostics:this.diag,active:s.active,phase:s.phase,mode:s.mode,playlist:s.config?.playlist || '',runId:s.runId,startedAt:s.startedAt,endsAt:s.endsAt,
+    return {updateAttemptSchema:2,lastAttempt:this.lastAttempt,attemptHistory:mergeUpdateAttempts(this.attemptHistory,this.lastAttempt),diagnostics:{...this.diag,injectObservations:cleanInjectObservations(this.diag.injectObservations)},...(includeArchive?{diagnosticAttempts:mergeDiagnosticAttempts(this.attemptHistory,this.lastAttempt),diagnosticInputs:cleanInjectObservations(this.diag.injectObservations,true)}:{}),active:s.active,phase:s.phase,mode:s.mode,playlist:s.config?.playlist || '',runId:s.runId,startedAt:s.startedAt,endsAt:s.endsAt,
       polls:s.polls || 0,errors:s.errors || 0,changes:s.changes || 0,lastPollAt:s.lastPollAt,lastReadAt:s.lastReadAt,
       lastValue:s.lastValue || '',lastSuccess:s.lastSuccess || null,lastError:s.lastError || s.injectError || '',pending:!!s.pending,
       intervalMs:stats(s.intervals || []),fetchMs:stats(s.latencies || []),serverNow:Date.now(),dailyAttempts:this.budgetToday().attempts,authUpdatedAt:s.authUpdatedAt || 0,syncAvailable:!!s.syncAuth && s.syncUntil > Date.now()};
@@ -116,7 +133,8 @@ export class PresentationMonitor extends DurableObject {
     this.stopVersion++;
     this.s.active = false;
     this.s.phase = reason;
-    if(this.s.runId)this.metricRun().endedAt=Date.now();
+    if(this.s.runId){const run=this.metricRun();if(!run.endedAt){run.endedAt=Date.now();run.endReason=reason;}}
+    if(this.s.pending)this.markObservation(this.s.pending,this.s.pending.phase==='sending'?'interrupted':reason);
     const deliveryTiming=this.diag.deliveryTimings?.find(t=>t.id===this.lastAttempt?.id);
     if(deliveryTiming?.result==='pending'){deliveryTiming.result=this.s.pending?.phase==='sending'?'interrupted':'cancelled';deliveryTiming.finishedAt=Date.now();}
     if(this.lastAttempt?.result==='pending')this.lastAttempt=finishUpdateAttempt(this.lastAttempt,this.s.pending?.phase==='sending'?'interrupted':'cancelled');
@@ -149,6 +167,7 @@ export class PresentationMonitor extends DurableObject {
         const sealedAuth = auth ? await seal(auth,this.env.TOKEN_ENCRYPTION_KEY) : null;
         if (this.stopVersion !== stopVersion) throw new Error('Início cancelado pelo encerramento');
         this.token = auth || null;
+        this.lastObservedValue=undefined;
         this.s = {active:true,phase:'monitoring',runId:crypto.randomUUID(),config,mode:config.mode,sealedAuth,
           startedAt:Date.now(),endsAt:Date.now()+config.durationMs,polls:0,errors:0,changes:0,
           intervals:[],latencies:[],seenCount:null,pending:null,lastValue:'',lastError:'',lastSuccess:null,errorStreak:0,nextPollAt:0};
@@ -163,7 +182,7 @@ export class PresentationMonitor extends DurableObject {
         if (!this.s.active) { this.s.syncAuth = null; await this.save(); await this.ctx.storage.deleteAlarm(); }
         return Response.json({auth});
       } else if (path !== '/api/status' || req.method !== 'GET') return Response.json({error:'Rota inválida'},{status:404});
-      return Response.json(this.status());
+      return Response.json(this.status(path==='/api/status'&&new URL(req.url).searchParams.get('diagnostics')==='1'));
     } catch (e) { return Response.json({error:e.message},{status:400}); }
     finally { if (acquiredStart) this.starting = false; }
   }
@@ -178,7 +197,8 @@ export class PresentationMonitor extends DurableObject {
     if (!res.ok || !data.access_token) {
       const error = new Error('O Spotify precisa de uma nova conexão');
       error.fatal = res.status === 400 || res.status === 401 || res.status === 403;
-      if(error.fatal)error.code='spotify-auth';
+      error.status=res.status;
+      if(error.fatal)error.code='spotify-auth';else if(res.ok)error.code='invalid-response';
       throw error;
     }
     this.token = {access_token:data.access_token,refresh_token:data.refresh_token || this.token.refresh_token,expires_at:Date.now()+data.expires_in*1000};
@@ -193,13 +213,14 @@ export class PresentationMonitor extends DurableObject {
       if (Date.now() < (this.s.spotifyRetryAt || 0)) return;
       const event = this.s.pending;
       if (event.retryAt && Date.now() < event.retryAt) return;
-      const attempt = createUpdateAttempt(event.value,'remote');
+      const attempt = {...createUpdateAttempt(event.value,'remote'),observationId:event.observationId};
+      this.markObservation(event,'preparing',attempt.id);
       this.lastAttempt=attempt;
-      const timing={id:attempt.id,runId,result:'pending',attemptStartedAt:attempt.at,requests:[]};
+      const timing={id:attempt.id,runId,...(event.observationId?{observationId:event.observationId}:{}),result:'pending',attemptStartedAt:attempt.at,requests:[]};
       for(const key of ['previousPollStartedAt','pollStartedAt','detectedAt'])if(Number.isSafeInteger(event[key]))timing[key]=event[key];
       (this.diag.deliveryTimings ||= []).push(timing);
-      this.diag.deliveryTimings=this.diag.deliveryTimings.slice(-50);
-      const finishTiming=()=>{timing.result=this.lastAttempt?.id===attempt.id?this.lastAttempt.result:'interrupted';timing.finishedAt=Date.now();};
+      this.diag.deliveryTimings=this.diag.deliveryTimings.slice(-100);
+      const finishTiming=()=>{timing.result=this.lastAttempt?.id===attempt.id?this.lastAttempt.result:'interrupted';timing.finishedAt=Date.now();this.markObservation(event,timing.result,attempt.id);};
       const result = buildSequence({name:event.value,catalog:this.s.config.catalog,opening:this.s.config.opening});
       if (result.error) { this.lastAttempt=finishUpdateAttempt(attempt,'invalid-sequence'); finishTiming(); this.s.lastError = result.error; this.s.pending = null; await this.save(); continue; }
       try {
@@ -230,6 +251,7 @@ export class PresentationMonitor extends DurableObject {
           this.s.lastError = 'Spotify limitou os envios, aguardando o prazo solicitado';
           this.lastAttempt=finishUpdateAttempt(attempt,'rate-limit',429);
           finishTiming();
+          if(this.s.pending!==event)this.markObservation(event,'superseded',attempt.id);
           await this.save(); return;
         }
         if (res.status === 401 || res.status === 403) {
@@ -238,10 +260,10 @@ export class PresentationMonitor extends DurableObject {
         }
         if (!res.ok || typeof body.snapshot_id !== 'string' || !body.snapshot_id) {
           const error=new Error(res.ok ? 'Spotify respondeu sem confirmação da playlist' : 'Spotify HTTP '+res.status+', confira a playlist');
-          if(!res.ok)error.status=res.status;
+          if(!res.ok)error.status=res.status;else error.code='missing-confirmation';
           throw error;
         }
-        this.lastAttempt=finishUpdateAttempt(attempt,'confirmed',res.status);
+        this.lastAttempt=finishUpdateAttempt({...attempt,items:result.tracks.length},'confirmed',res.status);
         timing.confirmedAt=Date.now();
         finishTiming();
         this.s.lastSuccess = {word:event.value,playlist:this.s.config.playlist,count:event.count,snapshotId:body.snapshot_id,at:Date.now()};
@@ -249,7 +271,8 @@ export class PresentationMonitor extends DurableObject {
         this.s.spotifyRetryAt = 0;
       } catch(e) {
         if (this.s.runId !== runId) return;
-        if(this.lastAttempt?.id===attempt.id && this.lastAttempt.result==='pending')this.lastAttempt=finishUpdateAttempt(attempt,updateAttemptError(e),e.status);
+        if(this.lastAttempt?.id===attempt.id && this.lastAttempt.result==='pending')this.lastAttempt=finishUpdateAttempt({...attempt,errorKind:diagnosticErrorKind(e),stage:timing.tokenReadyAt?'write':'prepare'},updateAttemptError(e),e.status);
+        timing.errorKind=diagnosticErrorKind(e);
         finishTiming();
         this.s.lastError = e.message + ', envio não repetido automaticamente';
         if (e.fatal) { await this.finish('spotify-auth'); return; }
@@ -300,18 +323,31 @@ export class PresentationMonitor extends DurableObject {
           this.s.polls++; this.s.lastReadAt = Date.now(); sample(this.s.latencies,Date.now()-start);
           this.s.errorStreak = 0; this.s.nextPollAt = 0;
           this.s.injectError = '';
-          if (this.s.seenCount === null) this.s.seenCount = event.count;
+          if (this.s.seenCount === null) {
+            this.s.seenCount = event.count;
+            this.observe('baseline',{count:event.count,outcome:'baseline',pollStartedAt:start});
+          }
           else if (this.s.seenCount !== event.count) {
+            const previousCount=this.s.seenCount;
             this.s.seenCount = event.count; this.s.changes++; this.s.lastValue = event.value;
-            if (this.s.mode === 'live' && event.value) this.s.pending = {...event,phase:'queued',previousPollStartedAt,pollStartedAt:start,detectedAt:Date.now()};
+            const observationId=this.observe('change',{count:event.count,previousCount,word:event.value,pollStartedAt:start,previousPollStartedAt,outcome:!event.value?'empty':this.s.mode==='test'?'test-only':'queued'});
+            if (this.s.mode === 'live' && event.value) {
+              const previous=this.diag.injectObservations?.find(o=>o.id===this.s.pending?.observationId);
+              if(previous&&['queued','rate-limit'].includes(previous.outcome))this.markObservation(this.s.pending,'superseded');
+              this.s.pending = {...event,observationId,phase:'queued',previousPollStartedAt,pollStartedAt:start,detectedAt:Date.now()};
+            }
             await this.save();
             this.kickDelivery(runId);
+          } else if (this.lastObservedValue!==undefined && this.lastObservedValue!==event.value) {
+            this.observe('unchanged-value',{count:event.count,word:event.value,outcome:'same-counter',pollStartedAt:start});
           }
+          this.lastObservedValue=event.value;
         } catch(e) {
           if (!this.s.active || this.s.runId !== runId) break;
           this.s.errors++; this.s.errorStreak++;
           this.s.injectError = e.message;
           this.s.nextPollAt = Date.now()+Math.max(e.retryAfterMs || 0,Math.min(30000,1000*2**Math.min(5,this.s.errorStreak)));
+          this.observe('error',{pollStartedAt:start,errorKind:diagnosticErrorKind(e),status:e.status,retryAt:this.s.nextPollAt});
         } finally { this.abort = null; }
         await sleep(Math.max(1,500-(Date.now()-start)));
       }

@@ -33,6 +33,7 @@ export async function fetchInjectSelection(id, { fetcher = fetch, timeout = 7000
       : 'Não foi possível acessar o Inject, confira a internet e se 11z.co permite acesso de outros sites (CORS)';
     const failure = new Error(message);
     failure.cause = error;
+    failure.code = error?.name==='TimeoutError' ? 'timeout' : error?.name==='AbortError' ? 'aborted' : 'connection';
     throw failure;
   }
   if (!response.ok) {
@@ -44,8 +45,8 @@ export async function fetchInjectSelection(id, { fetcher = fetch, timeout = 7000
   }
   let payload;
   try { payload = await response.json(); }
-  catch { throw new Error('O Inject não retornou JSON válido'); }
-  return parseInjectSelection(payload);
+  catch { throw Object.assign(new Error('O Inject não retornou JSON válido'),{code:'invalid-response'}); }
+  try { return parseInjectSelection(payload); } catch(error) { error.code='invalid-response';throw error; }
 }
 
 export function createInjectMonitor({
@@ -105,20 +106,22 @@ export function createInjectMonitor({
         saveCount(currentId, count);
         report({ kind: 'baseline', id: currentId, ...selection });
       } else if (count !== selection.count) {
+        const previousCount=count;
         count = selection.count;
         saveCount(currentId, count);
         if (selection.value) {
-          queued = { id: currentId, ...selection };
-          report({ kind: 'detected', id: currentId, ...selection });
+          if(queued)report({kind:'superseded',...queued});
+          queued = { id: currentId, ...selection,previousCount };
+          report({ kind: 'detected', id: currentId, ...selection,previousCount });
           void deliver();
-        } else report({ kind: 'empty', id: currentId, ...selection });
+        } else report({ kind: 'empty', id: currentId, ...selection,previousCount });
       }
     } catch (error) {
       if (stopped || currentGeneration !== generation) return;
       errorStreak += 1;
       const backoff = Math.min(30000, 1000 * 2 ** Math.min(5, errorStreak));
       retryAt = now() + Math.max(backoff, error.retryAfterMs || 0);
-      report({ kind: 'error', id: currentId, message: error.message, retryAt });
+      report({ kind: 'error', id: currentId, message: error.message, retryAt, errorKind:error.code, status:error.status });
     } finally { reading = false; }
   };
   const setId = value => {

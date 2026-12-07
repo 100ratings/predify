@@ -297,3 +297,34 @@ test('a queued send or token refresh crossing the deadline cannot start a Spotif
   }
  }finally{globalThis.fetch=originalFetch;Date.now=originalNow;}
 });
+
+test('automatic Inject observations explain unchanged counter, empty input, errors and automatic expiration without extra calls',async()=>{
+ const f=fixture();await f.ctx.ready;
+ const realFetch=globalThis.fetch,realNow=Date.now,realTimer=globalThis.setTimeout;
+ let time=realNow(),reads=0;
+ Date.now=()=>time; globalThis.setTimeout=(fn,ms)=>{time+=ms;queueMicrotask(fn);return 1;};
+ globalThis.fetch=async url=>{
+  assert.match(String(url),/^https:\/\/11z.co\//);
+  time+=50;reads++;
+  if(reads===5)return new Response('not json');
+  return Response.json(reads===1?{count:1,value:'BASELINE'}:reads===2?{count:1,value:'SAME_COUNTER'}:reads===3?{count:2,value:''}:{count:3,value:'NEW_WORD'});
+ };
+ try {
+  await f.monitor.fetch(request('start',{mode:'test',injectId:'5156',minutes:1}));
+  while(f.monitor.s.active)await f.monitor.alarm();
+  const ordinary=f.monitor.status(),archive=await (await f.monitor.fetch(request('status?diagnostics=1'))).json();
+  assert.equal(ordinary.diagnostics.runs.at(-1).endReason,'expired');
+  assert.equal(ordinary.diagnostics.runs.at(-1).polls,reads-1);
+  assert.equal(ordinary.diagnostics.totals['inject|selection|GET'].attempts,reads);
+  assert.ok(ordinary.diagnostics.injectObservations.some(o=>o.outcome==='same-counter'));
+  assert.ok(ordinary.diagnostics.injectObservations.some(o=>o.outcome==='empty'));
+  assert.ok(ordinary.diagnostics.injectObservations.some(o=>o.errorKind==='invalid-response'));
+  assert.ok(ordinary.diagnostics.injectObservations.some(o=>o.outcome==='test-only'&&o.count==='3'&&o.previousCount==='2'));
+  assert.equal(JSON.stringify(ordinary.diagnostics).includes('NEW_WORD'),false);
+  assert.ok(archive.diagnosticInputs.some(o=>o.word==='NEW_WORD'));
+  assert.equal(archive.diagnosticInputs.some(o=>o.word==='BASELINE'),false);
+  const reopened=fixture(f.state);await reopened.ctx.ready;
+  assert.equal(reopened.monitor.status().diagnostics.runs.at(-1).endReason,'expired');
+  assert.equal(reopened.monitor.status(true).diagnosticInputs.length,archive.diagnosticInputs.length);
+ }finally{globalThis.fetch=realFetch;Date.now=realNow;globalThis.setTimeout=realTimer;}
+});

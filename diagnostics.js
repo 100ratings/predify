@@ -1,7 +1,8 @@
-import { cleanDeliveryTiming } from './delivery-timing.js?v=1.3.30';
-import { SEND_REASON_LABELS } from './send-diagnostics.js?v=1.3.30';
-import { APP_VERSION, BUILD_ID } from './version.js?v=1.3.30';
-import { metricKey,metricDay,countAttempt,countResult,mergeMetrics,metricCount } from './request-metrics.js?v=1.3.30';
+import { exportUpdateAttempts, diagnosticErrorKind, ERROR_KINDS } from './update-attempt.js?v=1.3.31';
+import { cleanDeliveryTiming, cleanInjectObservations } from './delivery-timing.js?v=1.3.31';
+import { SEND_REASON_LABELS } from './send-diagnostics.js?v=1.3.31';
+import { APP_VERSION, BUILD_ID } from './version.js?v=1.3.31';
+import { metricKey,metricDay,countAttempt,countResult,mergeMetrics,metricCount } from './request-metrics.js?v=1.3.31';
 const LEGACY_KEY='predify.diagnostics.v1', PREFIX='predify.diagnostics.v2.',TESTS_KEY='predify.diagnostic-tests.v2',REMOTE_KEY='predify.remote-metrics.v2';
 const LIMIT=2000, RETENTION_MS=14*86400000;
 const uuid=()=>globalThis.crypto?.randomUUID?.() || Date.now().toString(16)+'-'+Math.random().toString(16).slice(2);
@@ -26,7 +27,10 @@ function cleanEvent(name,details={},at=Date.now()) {
   for(const k of ['status','ms','retryAfter','polls','errors','changes','items','apiCalls'])if(Number.isFinite(details[k]))event[k]=Math.max(0,Math.round(details[k]));
   for(const k of ['testId','requestId'])if(validId(details[k]))event[k]=details[k];
   if(Array.isArray(details.reasonCodes))event.reasonCodes=[...new Set(details.reasonCodes.filter(reason=>Object.hasOwn(SEND_REASON_LABELS,reason)))].slice(0,20);
-  if(['baseline','detected','sent','send-failed','empty'].includes(details.outcome))event.outcome=details.outcome;
+  for(const k of ['count','previousCount'])if(typeof details[k]==='string'&&/^[0-9]{1,40}$/.test(details[k]))event[k]=details[k];
+  if(ERROR_KINDS.has(details.errorKind))event.errorKind=details.errorKind;
+  if(Number.isSafeInteger(details.retryAt)&&details.retryAt>0)event.retryAt=details.retryAt;
+  if(['baseline','detected','sent','send-failed','empty','error','waiting','superseded'].includes(details.outcome))event.outcome=details.outcome;
   if(['backup','write'].includes(details.stage))event.stage=details.stage;
   if(typeof details.ready==='boolean')event.ready=details.ready;
   if(details.reason==='QUOTA_EXCEEDED')event.reason=details.reason;
@@ -58,16 +62,16 @@ export function beginDiagnosticRequest(service,operation,method='GET',items=0) {
   if(service==='spotify'||service==='spotify-auth')ledger.events.push(cleanEvent('request-start',ctx,ctx.at));
   ledger.events=ledger.events.slice(-400);persist();return ctx;
 }
-export function finishDiagnosticRequest(ctx,status) {
+export function finishDiagnosticRequest(ctx,status,errorKind) {
   const ms=Date.now()-ctx.at;
   for(const m of metricGroups(ctx))countResult(m,ctx.key,status,ms);
-  if(ctx.service==='spotify'||ctx.service==='spotify-auth'||!(status>=200&&status<300))ledger.events.push(cleanEvent('request-result',{...ctx,status,ms}));
+  if(ctx.service==='spotify'||ctx.service==='spotify-auth'||!(status>=200&&status<300))ledger.events.push(cleanEvent('request-result',{...ctx,status,ms,errorKind}));
   ledger.events=ledger.events.slice(-400);persist();
 }
 export async function diagnosticFetch(service,operation,url,options={},items=0,fetcher=fetch) {
   const ctx=beginDiagnosticRequest(service,operation,options.method||'GET',items);
   try{const res=await fetcher(url,options);finishDiagnosticRequest(ctx,res.status);return res;}
-  catch(error){finishDiagnosticRequest(ctx,null);throw error;}
+  catch(error){finishDiagnosticRequest(ctx,null,diagnosticErrorKind(error));throw error;}
 }
 export function spotifyOperation(path) {
   if(path==='/me')return 'profile';
@@ -78,9 +82,10 @@ export function spotifyOperation(path) {
 }
 function safeRemote(value) {
   if(!value||value.schema!==1)return null;
-  return {schema:1,since:Number(value.since)||0,observedAt:Date.now(),totals:mergeMetrics(value.totals),deliveryTimings:(Array.isArray(value.deliveryTimings)?value.deliveryTimings:[]).slice(-50).map(cleanDeliveryTiming).filter(Boolean),
+  return {schema:1,since:Number(value.since)||0,observedAt:Date.now(),totals:mergeMetrics(value.totals),deliveryTimings:(Array.isArray(value.deliveryTimings)?value.deliveryTimings:[]).slice(-100).map(cleanDeliveryTiming).filter(Boolean),
+    injectObservations:cleanInjectObservations(value.injectObservations),
     days:Object.fromEntries(Object.entries(value.days||{}).filter(([d])=>/^\d{4}-\d{2}-\d{2}$/.test(d)).slice(-14).map(([d,m])=>[d,mergeMetrics(m)])),
-    runs:(value.runs||[]).slice(-20).map(r=>({id:validId(r.id)?r.id:'',startedAt:Number(r.startedAt)||0,endedAt:Number(r.endedAt)||0,testId:validId(r.testId)?r.testId:null,mode:r.mode==='live'?'live':'test',possibleGap:!!r.possibleGap,metrics:mergeMetrics(r.metrics)})),
+    runs:(value.runs||[]).slice(-20).map(r=>({id:validId(r.id)?r.id:'',startedAt:Number(r.startedAt)||0,endedAt:Number(r.endedAt)||0,testId:validId(r.testId)?r.testId:null,mode:r.mode==='live'?'live':'test',possibleGap:!!r.possibleGap,...Object.fromEntries(['plannedEndsAt','polls','errors','changes','lastPollAt','lastReadAt'].filter(k=>Number.isSafeInteger(r[k])&&r[k]>=0).map(k=>[k,r[k]])),...(['expired','stopped','daily-limit','spotify-auth'].includes(r.endReason)?{endReason:r.endReason}:{}),metrics:mergeMetrics(r.metrics)})),
     lastSpotifyLimit:value.lastSpotifyLimit?{at:Number(value.lastSpotifyLimit.at)||0,reason:value.lastSpotifyLimit.reason==='QUOTA_EXCEEDED'?'QUOTA_EXCEEDED':'',retryAfter:Number.isFinite(value.lastSpotifyLimit.retryAfter)?value.lastSpotifyLimit.retryAfter:null}:null};
 }
 export function updateRemoteDiagnostics(value){const safe=safeRemote(value);if(safe)write(REMOTE_KEY,safe);}
@@ -93,7 +98,7 @@ export function endDiagnosticTest(){const tests=read(TESTS_KEY,[]);if(!Array.isA
 function mergeActions(sources) {
   const result={};for(const source of sources)for(const [key,n]of Object.entries(source||{}))if(/^[a-z-]+\|[a-z-]+$/.test(key)&&allowedEvents.has(key.split('|')[0])&&allowedOperations.has(key.split('|')[1])&&Number.isSafeInteger(n)&&n>=0)result[key]=(result[key]||0)+n;return result;
 }
-export function diagnosticReport() {
+export function diagnosticReport({attempts=[],inputs=[],includeWords=false,remoteArchiveAvailable=false,attemptStorageLimited=false}={}) {
   const sources=[];
   try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k?.startsWith(PREFIX)){const value=read(k,null);if(value&&value.updatedAt>=Date.now()-RETENTION_MS)sources.push(value);}}}catch{storageLimited=true;}
   const ownIndex=sources.findIndex(s=>s.tabId===tabId);
@@ -104,22 +109,23 @@ export function diagnosticReport() {
   const remote=safeRemote(read(REMOTE_KEY,null));
   // Keep the actual observation time instead of making an old server snapshot look current
   if(remote)remote.observedAt=read(REMOTE_KEY,{}).observedAt||0;
+  if(remote&&includeWords){const named=new Map(cleanInjectObservations(inputs,true).filter(o=>o.word).map(o=>[o.id,o.word]));remote.injectObservations=remote.injectObservations.map(o=>named.has(o.id)?{...o,word:named.get(o.id)}:o);}
   const tests=read(TESTS_KEY,[]);
   const reports=(Array.isArray(tests)?tests:[]).filter(t=>validId(t?.id)).slice(-30).map(t=>({id:t.id,startedAt:t.startedAt,endedAt:t.endedAt,
     browser:mergeMetrics(...sources.map(s=>s.tests?.[t.id])),actions:mergeActions(sources.map(s=>s.testActions?.[t.id])),cloudflare:mergeMetrics(...(remote?.runs||[]).filter(r=>r.testId===t.id).map(r=>r.metrics))}));
   const legacy=read(LEGACY_KEY,[]);
   const events=[...(Array.isArray(legacy)?legacy:[]),...sources.flatMap(s=>s.events||[])].filter(e=>e&&Number.isFinite(e.at)).sort((a,b)=>a.at-b.at).slice(-LIMIT).map(e=>cleanEvent(e.event,e,e.at));
-  const report={schema:2,app:'Predify',version:APP_VERSION,build:BUILD_ID,exportedAt:new Date().toISOString(),timezone:'America/Sao_Paulo',retentionDays:14,limit:LIMIT,
+  const report={schema:3,app:'Predify',version:APP_VERSION,build:BUILD_ID,exportedAt:new Date().toISOString(),timezone:'America/Sao_Paulo',retentionDays:14,limit:LIMIT,
     coverage:{since:Math.min(ledger.since,...sources.map(s=>s.since||ledger.since)),storageLimited,meaning:'HTTP attempts initiated by Predify, not quota units or proof of receipt by Spotify',remoteSnapshotAvailable:!!remote,remotePossibleGap:!!remote?.runs.some(r=>r.possibleGap),legacyEventsNotCounted:true,blockedTouchCoverage:'Disabled buttons may suppress pointer events, readiness transitions are recorded independently',browserScope:'Only this browser profile on this device; other devices require their own export',cloudflareScope:'Remote presentation calls from all paired devices, grouped by presentation and diagnostic test ID'},
-    reasonLegend:SEND_REASON_LABELS,browser:{totals,days,actions:mergeActions(sources.map(s=>s.actions))},cloudflare:remote,tests:reports,events};
+    updateAttempts:exportUpdateAttempts(attempts,includeWords),attemptHistoryLimit:100,wordsIncluded:includeWords,remoteArchiveAvailable,attemptStorageLimited,reasonLegend:SEND_REASON_LABELS,browser:{totals,days,actions:mergeActions(sources.map(s=>s.actions))},cloudflare:remote,tests:reports,events};
   report.spotifyDaily=spotifyDailyHistory(report);
   return report;
 }
 export function diagnosticSummary() {
-  const report=diagnosticReport(), test=currentDiagnosticTest(), latest=test?report.tests.find(t=>t.id===test.id):report.tests.at(-1);
-  const scope=latest?.browser||report.browser.days[metricDay()]||{};
-  const remote=latest?.cloudflare||report.cloudflare?.days?.[metricDay()]||{};
-  return {active:!!test,report,local:scope,remote,text:(test?'Registro em andamento':latest?'Último registro':'Hoje neste aparelho')+'\nSpotify no aparelho: '+metricCount(scope,'spotify')+' chamadas\nAutorização Spotify no aparelho: '+metricCount(scope,'spotify-auth')+' chamadas\nInject no aparelho: '+metricCount(scope,'inject')+' chamadas\nControle Cloudflare: '+metricCount(scope,'cloudflare-control')+' chamadas\nSpotify na Cloudflare: '+(report.cloudflare?metricCount(remote,'spotify'):'sem medição')+'\nInject na Cloudflare: '+(report.cloudflare?metricCount(remote,'inject'):'sem medição')+'\nHoje, Spotify neste aparelho: '+metricCount(report.browser.days[metricDay()]||{},'spotify')+' chamadas'+'\nHoje, Spotify na Cloudflare: '+(report.cloudflare?metricCount(report.cloudflare.days[metricDay()]||{},'spotify'):'sem medição')+'\nLeituras da cópia salva neste registro: '+Object.entries(latest?.actions||{}).filter(([k])=>k.startsWith('cache-hit|')).reduce((n,[,v])=>n+v,0)+'\nPausas locais neste registro: '+Object.entries(latest?.actions||{}).filter(([k])=>k.startsWith('cooldown-blocked|')).reduce((n,[,v])=>n+v,0)};
+  const report=diagnosticReport();
+  const scope=report.browser.days[metricDay()]||{};
+  const remote=report.cloudflare?.days?.[metricDay()]||{};
+  return {active:false,report,local:scope,remote,text:'Hoje neste aparelho\nSpotify no aparelho: '+metricCount(scope,'spotify')+' chamadas\nAutorização Spotify no aparelho: '+metricCount(scope,'spotify-auth')+' chamadas\nInject no aparelho: '+metricCount(scope,'inject')+' chamadas\nControle Cloudflare: '+metricCount(scope,'cloudflare-control')+' chamadas\nSpotify na Cloudflare: '+(report.cloudflare?metricCount(remote,'spotify'):'sem medição')+'\nInject na Cloudflare: '+(report.cloudflare?metricCount(remote,'inject'):'sem medição')};
 }
 
 // Calendar-day totals are independent of diagnostic test sessions and server snapshots

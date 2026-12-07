@@ -103,3 +103,19 @@ test('remote timing snapshots export only numeric milestones and replace previou
  assert.equal(timings.length,1);assert.equal(timings[0].detectedAt,990);assert.equal(timings[0].requests[0].responseAt,1140);
  assert.equal(JSON.stringify(timings).includes('private'),false);
 });
+
+test('private words are omitted by default, opt-in names both the attempts and observed Inject inputs',async()=>{
+ const d=await import('../diagnostics.js');
+ const {createUpdateAttempt}=await import('../update-attempt.js'),at=Date.now(),id=crypto.randomUUID();
+ const input={id,at,kind:'change',count:'4',previousCount:'3',outcome:'test-only',word:'PRIVATE_INPUT'};
+ d.updateRemoteDiagnostics({schema:1,since:at,totals:{},days:{},runs:[{id:crypto.randomUUID(),startedAt:at,endedAt:at+90000,plannedEndsAt:at+90000,endReason:'expired',changes:1}],injectObservations:[input]});
+ const attempts=[createUpdateAttempt('PRIVATE_ATTEMPT','manual')];
+ const anonymous=d.diagnosticReport({attempts,inputs:[input]});
+ assert.equal(JSON.stringify(anonymous).includes('PRIVATE_'),false);
+ assert.equal(anonymous.cloudflare.runs[0].endReason,'expired');
+ assert.equal(anonymous.cloudflare.injectObservations[0].previousCount,'3');
+ const named=d.diagnosticReport({attempts,inputs:[input],includeWords:true});
+ assert.equal(named.updateAttempts[0].word,'PRIVATE_ATTEMPT');
+ assert.equal(named.cloudflare.injectObservations[0].word,'PRIVATE_INPUT');
+ assert.equal([...saved.values()].join('').includes('PRIVATE_INPUT'),false);
+});

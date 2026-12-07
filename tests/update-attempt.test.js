@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createUpdateAttempt,finishUpdateAttempt,createUpdateAttemptStore,updateAttemptError,cleanUpdateAttempt,ATTEMPT_RESULTS} from '../update-attempt.js';
+import {createUpdateAttempt,finishUpdateAttempt,createUpdateAttemptStore,updateAttemptError,cleanUpdateAttempt,ATTEMPT_RESULTS,exportUpdateAttempts,diagnosticErrorKind} from '../update-attempt.js';
 function fixture(){const saved=new Map();let writes=0;return {saved,get writes(){return writes;},storage:{getItem:key=>saved.get(key)??null,setItem:(key,value)=>{writes++;saved.set(key,value);}}};}
 test('last attempt survives reopening, prefers newer attempts and does not double-write remote snapshots',()=>{
  const f=fixture(),store=createUpdateAttemptStore(f.storage);
@@ -79,4 +79,28 @@ test('history renders all four fields in order as literal text, with no action o
  assert.deepEqual(rows.map(r=>r.children[0].textContent),['Palavra','Origem','Horário','Resultado']);
  assert.equal(rows[0].children[1].textContent,'<img onerror=bad>');
  assert.equal(elements['update-attempt-empty'].hidden,true);
+});
+
+test('automatic private archive retains 100 attempts, latest three remain visible, export opts in to words',()=>{
+ const f=fixture(),store=createUpdateAttemptStore(f.storage);
+ const attempts=Array.from({length:105},(_,i)=>finishUpdateAttempt(createUpdateAttempt('Private '+i,i%2?'remote':'manual',1000+i),'confirmed'));
+ store.save(attempts);
+ const reopened=createUpdateAttemptStore(f.storage);
+ assert.equal(reopened.diagnosticList().length,100);
+ assert.deepEqual(reopened.list().map(a=>a.word),['Private 104','Private 103','Private 102']);
+ assert.equal(reopened.diagnosticList().at(-1).word,'Private 5');
+ assert.equal(JSON.stringify(exportUpdateAttempts(reopened.diagnosticList())).includes('Private'),false);
+ assert.equal(exportUpdateAttempts(reopened.diagnosticList(),true)[0].word,'Private 104');
+ const blocked=finishUpdateAttempt({...createUpdateAttempt('Blocked','manual',2000),reasonCodes:['spotify-disconnected','raw-secret']},'blocked');reopened.save(blocked);
+ assert.equal(reopened.diagnosticList()[0].result,'blocked');
+ assert.deepEqual(reopened.diagnosticList()[0].reasonCodes,['spotify-disconnected']);
+ assert.equal(reopened.list()[0].word,'Private 104');
+});
+test('error categories distinguish HTTP, connection, cancellation, timeout and malformed response',()=>{
+ assert.equal(diagnosticErrorKind(new DOMException('private','TimeoutError')),'timeout');
+ assert.equal(diagnosticErrorKind(new DOMException('private','AbortError')),'aborted');
+ assert.equal(diagnosticErrorKind(new TypeError('private')),'connection');
+ assert.equal(diagnosticErrorKind(new SyntaxError('private')),'invalid-response');
+ assert.equal(diagnosticErrorKind({status:503}),'http');
+ assert.equal(diagnosticErrorKind({code:'missing-confirmation'}),'missing-confirmation');
 });

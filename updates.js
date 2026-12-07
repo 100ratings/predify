@@ -1,4 +1,4 @@
-import { APP_VERSION } from './version.js?v=1.3.30';
+import { APP_VERSION } from './version.js?v=1.3.31';
 export function compareVersions(a,b) {
   const left=String(a).split('.').map(Number),right=String(b).split('.').map(Number);
   for(let i=0;i<Math.max(left.length,right.length);i++){

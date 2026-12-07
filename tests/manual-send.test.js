@@ -5,7 +5,7 @@ import {readFileSync} from 'node:fs';
 const values=new Map();
 global.localStorage={getItem:k=>values.get(k)??null,setItem:(k,v)=>values.set(k,v),removeItem:k=>values.delete(k),get length(){return values.size;},key:i=>[...values.keys()][i]};
 const {playlistTracks,replacePlaylist}=await import('../spotify.js');
-const {createUpdateAttempt,finishUpdateAttempt,updateAttemptError,createUpdateAttemptStore}=await import('../update-attempt.js');
+const {createUpdateAttempt,finishUpdateAttempt,updateAttemptError,diagnosticErrorKind,createUpdateAttemptStore}=await import('../update-attempt.js');
 const {sendBlockReasons}=await import('../send-diagnostics.js');
 const page=readFileSync(new URL('../app.js',import.meta.url),'utf8');
 const helpers=page.slice(page.indexOf('function currentSendReasons('),page.indexOf('function updateButton() {'));
@@ -16,7 +16,7 @@ function fixture(snapshot) {
  const methods=[],notices=[],events=[];
  global.fetch=async(url,opts)=>{methods.push(opts.method||'GET');return Response.json(opts.method==='PUT'?snapshot:{items:[{item:before}],next:null});};
  const elements={};
- const context={createUpdateAttempt,finishUpdateAttempt,updateAttemptError,updateAttemptStore:createUpdateAttemptStore(localStorage),sendBlockReasons,remoteBusy:false,remoteUnknown:false,remoteState:{active:false},sequence:{tracks:[after],error:''},lastManualReadiness:'',remoteOwnsPlaylist:()=>false,sending:false,playlistBusy:false,playlistLoading:false,importingCatalog:false,auth:()=>true,data:{playlist:id},playlists:[{id,name:'Test'}],recordDiagnostic:(name,details)=>events.push({name,...details}),updateButton:()=>{},playlistTracks,replacePlaylist,localStorage,
+ const context={createUpdateAttempt,finishUpdateAttempt,updateAttemptError,diagnosticErrorKind,updateAttemptStore:createUpdateAttemptStore(localStorage),sendBlockReasons,remoteBusy:false,remoteUnknown:false,remoteState:{active:false},sequence:{tracks:[after],error:''},lastManualReadiness:'',remoteOwnsPlaylist:()=>false,sending:false,playlistBusy:false,playlistLoading:false,importingCatalog:false,auth:()=>true,data:{playlist:id},playlists:[{id,name:'Test'}],recordDiagnostic:(name,details)=>events.push({name,...details}),updateButton:()=>{},playlistTracks,replacePlaylist,localStorage,
   lastSuccessfulSend:null,LAST_SUCCESS_KEY:'test.last-success',lastManualSuccessfulSend:null,LAST_MANUAL_SUCCESS_KEY:'test.last-manual-success',paintLastSuccessfulWord:()=>{},playlistItems:[],playlistLoadedFor:'',
   $:id=>elements[id] ||= {append:()=>{}},node:()=>({}),toast:message=>notices.push(message),saveCurrentPlaylistCache:()=>{},paintPlaylist:()=>{}};
  vm.createContext(context);const send=vm.runInContext(source+'\nsendSequenceToSpotify',context);
@@ -189,4 +189,18 @@ test('manual backup does not retry a 429 rate limit',async()=>{
  assert.equal(await f.send('TEST',[after]),false);
  assert.deepEqual(f.methods,['GET']);
  assert.equal(f.context.updateAttemptStore.get().result,'rate-limit');
+});
+
+test('manual timing and failed input are saved automatically without new Spotify calls',async()=>{
+ const f=fixture({snapshot_id:'confirmed'});await f.send('TIMED',[after]);
+ const attempt=f.context.updateAttemptStore.diagnosticList()[0];
+ assert.ok(attempt.backupStartedAt<=attempt.backupReadAt);
+ assert.ok(attempt.backupReadAt<=attempt.backupSavedAt);
+ assert.ok(attempt.backupSavedAt<=attempt.writeStartedAt);
+ assert.ok(attempt.writeStartedAt<=attempt.confirmedAt);
+ assert.deepEqual(f.methods,['GET','PUT']);
+ const failure=fixture({});await failure.send('FAILED',[after]);
+ const failed=failure.context.updateAttemptStore.diagnosticList()[0];
+ assert.equal(failed.word,'FAILED');assert.equal(failed.stage,'write');assert.equal(failed.errorKind,'missing-confirmation');
+ assert.deepEqual(failure.methods,['GET','PUT']);
 });

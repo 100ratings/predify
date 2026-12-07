@@ -29,7 +29,7 @@ test('ready reveals immediately, module failure cannot leave the interface hidde
 });
 test('cached state is visible before a stalled OAuth response, normal startup makes no Spotify list read',async()=>{
  const order=[];let resolveLogin;
- const context={recordDiagnostic:()=>{},watchAppUpdates:()=>{},$:()=>({}),sending:false,playlistBusy:false,importingCatalog:false,navigator:{},
+ const context={endDiagnosticTest:()=>{},recordDiagnostic:()=>{},watchAppUpdates:()=>{},$:()=>({}),sending:false,playlistBusy:false,importingCatalog:false,navigator:{},
  paintCatalog:()=>order.push('catalog'),paintOpeningSummary:()=>{},renderPreview:()=>{},paintAccount:()=>{},setView:()=>order.push('view'),restoreSavedPlaylists:()=>order.push('cache'),applyViewport:()=>order.push('viewport'),
  document:{dispatchEvent:()=>order.push('ready')},Event,finishLogin:()=>{order.push('oauth');return new Promise(resolve=>{resolveLogin=resolve;});},auth:()=>true,playlistCache:{profile:()=>null,clear:()=>order.push('clear')},
  loadPlaylists:()=>order.push('spotify-read'),spotifyConnectionError:'',toast:()=>{},injectMonitor:{setId:()=>{}},validInjectId:()=>true,injectIdInput:{value:'5156'},location:{hash:'',href:'https://100ratings.github.io/predify/'},URL,history:{replaceState:()=>{}}};
