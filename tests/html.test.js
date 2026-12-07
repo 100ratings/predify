@@ -250,8 +250,8 @@ test('diagnostic tools are collapsed, export remains visible and obsolete probe 
  assert.doesNotMatch(advanced,/<details[^>]*\bopen\b/);
  assert.match(advanced,/id="diagnostics-summary"/);
  assert.match(advanced,/id="remote-test"/);
- for(const id of ['export-diagnostics','diagnostic-include-words']){assert.ok(html.includes('id="'+id+'"'));assert.ok(!advanced.includes('id="'+id+'"'));}
- assert.doesNotMatch(html,/id="(?:diagnostic-begin|diagnostic-end|diagnostic-refresh|diagnostic-playlist|test-playlist-access|playlist-access-status)"/);
+ for(const id of ['export-diagnostics']){assert.ok(html.includes('id="'+id+'"'));assert.ok(!advanced.includes('id="'+id+'"'));}
+ assert.doesNotMatch(html,/id="(?:diagnostic-include-words|diagnostic-begin|diagnostic-end|diagnostic-refresh|diagnostic-playlist|test-playlist-access|playlist-access-status)"/);
  const app=readFileSync(new URL('../app.js',import.meta.url),'utf8');
  assert.match(app,/\$\('remote-pairing'\)\.hidden = paired && !remoteConfigOpen/);
  assert.match(app,/\$\('remote-configure'\)\.hidden = !paired/);

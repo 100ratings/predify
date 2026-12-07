@@ -77,7 +77,7 @@ export function diagnosticErrorKind(error) {
   if(error?.name==='TypeError'||error?.cause?.name==='TypeError')return 'connection';
   return 'unknown';
 }
-// Raw words are retained in the private attempt history, only included on explicit export opt-in
+// Raw words are retained in the private attempt history, included automatically in user-initiated diagnostic exports, not anonymous telemetry
 export function exportUpdateAttempts(values,includeWords=false) {
   return mergeDiagnosticAttempts(values).map(({word,...attempt})=>includeWords?{...attempt,word}:attempt);
 }

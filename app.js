@@ -1,20 +1,20 @@
-import { deliveryTimingSummary } from './delivery-timing.js?v=1.3.31';
-import { createUpdateAttempt, finishUpdateAttempt, updateAttemptError, createUpdateAttemptStore, diagnosticErrorKind, ATTEMPT_ORIGINS, ATTEMPT_RESULTS } from './update-attempt.js?v=1.3.31';
-import { sendBlockReasons } from './send-diagnostics.js?v=1.3.31';
-import { createPlaylistCache, PLAYLIST_CACHE_KEY } from './playlist-cache.js?v=1.3.31';
-import { recordDiagnostic, diagnosticReport, diagnosticFetch, diagnosticSummary, spotifyDailyHistory, endDiagnosticTest } from './diagnostics.js?v=1.3.31';
-import { ALPHABET, MAX_TRACKS_PER_LETTER, MIN_TRACKS_PER_LETTER, catalogHealth, DEFAULT_PHRASE, letters, emptyCatalog, spotifyId, cleanTrack, validateCatalog, validateOpening, validateOpeningDraft, openingConflicts, checkOpeningCandidate, buildSequence, moveCatalogTrack } from './engine.js?v=1.3.31';
-import { SEARCH_PAGE_SIZE, searchPage } from './catalog-search.js?v=1.3.31';
-import { SUGGESTIONS } from './suggestions.js?v=1.3.31';
-import { auth, connect, disconnect, finishLogin, myPlaylists, trackFromLink, playlistTracks, playlistCoverImages, replacePlaylist, searchTracks, resolveCatalogCandidate } from './spotify.js?v=1.3.31';
-import { validateCandidateCatalog } from './catalog-import.js?v=1.3.31';
-import { playlistCoverAssets } from './playlist-cover.js?v=1.3.31';
-import { sameSong, removeCatalogSlot, applySuggestedTrack } from './catalog-actions.js?v=1.3.31';
-import { preventZoom } from './zoom.js?v=1.3.31';
-import { watchAppUpdates } from './updates.js?v=1.3.31';
-import { viewportLayout, keyboardComposerScrollDelta, MANUAL_KEYBOARD_OFFSET_PX } from './viewport.js?v=1.3.31';
-import { validInjectId, INJECT_ID_KEY, fetchInjectSelection, createInjectMonitor } from './inject.js?v=1.3.31';
-import { remoteKey, saveRemoteKey, consumeRemoteLink, remoteRequest, REMOTE_KEY_STORAGE, isNewRemoteConfirmation, remoteStatusInterval } from './remote.js?v=1.3.31';
+import { deliveryTimingSummary } from './delivery-timing.js?v=1.3.32';
+import { createUpdateAttempt, finishUpdateAttempt, updateAttemptError, createUpdateAttemptStore, diagnosticErrorKind, ATTEMPT_ORIGINS, ATTEMPT_RESULTS } from './update-attempt.js?v=1.3.32';
+import { sendBlockReasons } from './send-diagnostics.js?v=1.3.32';
+import { createPlaylistCache, PLAYLIST_CACHE_KEY } from './playlist-cache.js?v=1.3.32';
+import { recordDiagnostic, diagnosticReport, diagnosticFetch, diagnosticSummary, spotifyDailyHistory, endDiagnosticTest } from './diagnostics.js?v=1.3.32';
+import { ALPHABET, MAX_TRACKS_PER_LETTER, MIN_TRACKS_PER_LETTER, catalogHealth, DEFAULT_PHRASE, letters, emptyCatalog, spotifyId, cleanTrack, validateCatalog, validateOpening, validateOpeningDraft, openingConflicts, checkOpeningCandidate, buildSequence, moveCatalogTrack } from './engine.js?v=1.3.32';
+import { SEARCH_PAGE_SIZE, searchPage } from './catalog-search.js?v=1.3.32';
+import { SUGGESTIONS } from './suggestions.js?v=1.3.32';
+import { auth, connect, disconnect, finishLogin, myPlaylists, trackFromLink, playlistTracks, playlistCoverImages, replacePlaylist, searchTracks, resolveCatalogCandidate } from './spotify.js?v=1.3.32';
+import { validateCandidateCatalog } from './catalog-import.js?v=1.3.32';
+import { playlistCoverAssets } from './playlist-cover.js?v=1.3.32';
+import { sameSong, removeCatalogSlot, applySuggestedTrack } from './catalog-actions.js?v=1.3.32';
+import { preventZoom } from './zoom.js?v=1.3.32';
+import { watchAppUpdates } from './updates.js?v=1.3.32';
+import { viewportLayout, keyboardComposerScrollDelta, MANUAL_KEYBOARD_OFFSET_PX } from './viewport.js?v=1.3.32';
+import { validInjectId, INJECT_ID_KEY, fetchInjectSelection, createInjectMonitor } from './inject.js?v=1.3.32';
+import { remoteKey, saveRemoteKey, consumeRemoteLink, remoteRequest, REMOTE_KEY_STORAGE, isNewRemoteConfirmation, remoteStatusInterval } from './remote.js?v=1.3.32';
 try { consumeRemoteLink(); } catch { /* A malformed pairing link must not break the app */ }
 let remoteState = { active: false };
 let remoteBusy = false, remoteReading = false, remoteUnknown = !!remoteKey();
@@ -1339,7 +1339,7 @@ $('export-diagnostics').onclick = async () => {
   try {
     let archive=null;
     if(remoteKey())try{archive=await remoteRequest('status',undefined,{diagnostics:true});updateAttemptStore.save([...(archive.diagnosticAttempts||[]),...(archive.attemptHistory||[]),archive.lastAttempt]);}catch{/* Export remains available offline */}
-    const blob = new Blob([JSON.stringify(diagnosticReport({attempts:updateAttemptStore.diagnosticList(),inputs:archive?.diagnosticInputs,includeWords:$('diagnostic-include-words').checked,remoteArchiveAvailable:Array.isArray(archive?.diagnosticAttempts),attemptStorageLimited:updateAttemptStore.storageLimited}),null,2)],{type:'application/json'});
+    const blob = new Blob([JSON.stringify(diagnosticReport({attempts:updateAttemptStore.diagnosticList(),inputs:archive?.diagnosticInputs,includeWords:true,remoteArchiveAvailable:Array.isArray(archive?.diagnosticAttempts),attemptStorageLimited:updateAttemptStore.storageLimited}),null,2)],{type:'application/json'});
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url; link.download = 'predify-diagnostico-' + new Date().toISOString().replace(/[:.]/g,'-') + '.json';

@@ -119,3 +119,30 @@ test('private words are omitted by default, opt-in names both the attempts and o
  assert.equal(named.cloudflare.injectObservations[0].word,'PRIVATE_INPUT');
  assert.equal([...saved.values()].join('').includes('PRIVATE_INPUT'),false);
 });
+
+
+test('export button automatically includes recorded words without any checkbox or repeated remote calls',async()=>{
+ const {readFileSync}=await import('node:fs'),vm=await import('node:vm');
+ const d=await import('../diagnostics.js');
+ const {createUpdateAttempt}=await import('../update-attempt.js');
+ const attempts=[createUpdateAttempt('INPUT_AUTOMATICO','manual')];
+ const at=Date.now(),input={id:crypto.randomUUID(),at,kind:'change',count:'2',outcome:'queued',word:'INJECT_AUTOMATICO'};
+ d.updateRemoteDiagnostics({schema:1,since:at,totals:{},days:{},runs:[],injectObservations:[input]});
+ const button={disabled:false};let blob,downloads=0,remoteCalls=0;
+ const context={
+  $:id=>{assert.equal(id,'export-diagnostics');return button;},
+  remoteKey:()=>true,remoteRequest:async(action,body,options)=>{remoteCalls++;assert.equal(action,'status');assert.equal(body,undefined);assert.equal(options.diagnostics,true);return {diagnosticAttempts:[],diagnosticInputs:[input]};},
+  updateAttemptStore:{save:()=>{},diagnosticList:()=>attempts},diagnosticReport:d.diagnosticReport,Blob,
+  URL:{createObjectURL:value=>{blob=value;return 'blob:test';},revokeObjectURL:()=>{}},
+  document:{body:{append:()=>{}},createElement:()=>({click:()=>downloads++,remove:()=>{}})},
+  setTimeout:()=>{},paintDiagnostics:()=>{}
+ };
+ const source=readFileSync(new URL('../app.js',import.meta.url),'utf8');
+ vm.runInNewContext(source.slice(source.indexOf("$('export-diagnostics').onclick ="),source.indexOf('setInterval(()=>{if(!document.hidden')),context);
+ await button.onclick();
+ const report=JSON.parse(await blob.text());
+ assert.equal(report.wordsIncluded,true);
+ assert.equal(report.updateAttempts[0].word,'INPUT_AUTOMATICO');
+ assert.equal(report.cloudflare.injectObservations[0].word,'INJECT_AUTOMATICO');
+ assert.equal(downloads,1);assert.equal(remoteCalls,1);assert.equal(button.disabled,false);
+});
