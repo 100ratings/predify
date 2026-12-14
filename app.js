@@ -1,20 +1,21 @@
-import { deliveryTimingSummary } from './delivery-timing.js?v=1.3.32';
-import { createUpdateAttempt, finishUpdateAttempt, updateAttemptError, createUpdateAttemptStore, diagnosticErrorKind, ATTEMPT_ORIGINS, ATTEMPT_RESULTS } from './update-attempt.js?v=1.3.32';
-import { sendBlockReasons } from './send-diagnostics.js?v=1.3.32';
-import { createPlaylistCache, PLAYLIST_CACHE_KEY } from './playlist-cache.js?v=1.3.32';
-import { recordDiagnostic, diagnosticReport, diagnosticFetch, diagnosticSummary, spotifyDailyHistory, endDiagnosticTest } from './diagnostics.js?v=1.3.32';
-import { ALPHABET, MAX_TRACKS_PER_LETTER, MIN_TRACKS_PER_LETTER, catalogHealth, DEFAULT_PHRASE, letters, emptyCatalog, spotifyId, cleanTrack, validateCatalog, validateOpening, validateOpeningDraft, openingConflicts, checkOpeningCandidate, buildSequence, moveCatalogTrack } from './engine.js?v=1.3.32';
-import { SEARCH_PAGE_SIZE, searchPage } from './catalog-search.js?v=1.3.32';
-import { SUGGESTIONS } from './suggestions.js?v=1.3.32';
-import { auth, connect, disconnect, finishLogin, myPlaylists, trackFromLink, playlistTracks, playlistCoverImages, replacePlaylist, searchTracks, resolveCatalogCandidate } from './spotify.js?v=1.3.32';
-import { validateCandidateCatalog } from './catalog-import.js?v=1.3.32';
-import { playlistCoverAssets } from './playlist-cover.js?v=1.3.32';
-import { sameSong, removeCatalogSlot, applySuggestedTrack } from './catalog-actions.js?v=1.3.32';
-import { preventZoom } from './zoom.js?v=1.3.32';
-import { watchAppUpdates } from './updates.js?v=1.3.32';
-import { viewportLayout, keyboardComposerScrollDelta, MANUAL_KEYBOARD_OFFSET_PX } from './viewport.js?v=1.3.32';
-import { validInjectId, INJECT_ID_KEY, fetchInjectSelection, createInjectMonitor } from './inject.js?v=1.3.32';
-import { remoteKey, saveRemoteKey, consumeRemoteLink, remoteRequest, REMOTE_KEY_STORAGE, isNewRemoteConfirmation, remoteStatusInterval } from './remote.js?v=1.3.32';
+import { deliveryTimingSummary } from './delivery-timing.js?v=1.3.33';
+import { createUpdateAttempt, finishUpdateAttempt, updateAttemptError, createUpdateAttemptStore, diagnosticErrorKind, ATTEMPT_ORIGINS, ATTEMPT_RESULTS } from './update-attempt.js?v=1.3.33';
+import { sendBlockReasons } from './send-diagnostics.js?v=1.3.33';
+import { createPlaylistCache, PLAYLIST_CACHE_KEY } from './playlist-cache.js?v=1.3.33';
+import { recordDiagnostic, diagnosticReport, diagnosticFetch, diagnosticSummary, spotifyDailyHistory, endDiagnosticTest } from './diagnostics.js?v=1.3.33';
+import { ALPHABET, MAX_TRACKS_PER_LETTER, MIN_TRACKS_PER_LETTER, catalogHealth, DEFAULT_PHRASE, letters, emptyCatalog, spotifyId, cleanTrack, validateCatalog, validateOpening, validateOpeningDraft, openingConflicts, checkOpeningCandidate, buildSequence, moveCatalogTrack } from './engine.js?v=1.3.33';
+import { SEARCH_PAGE_SIZE, searchPage } from './catalog-search.js?v=1.3.33';
+import { SUGGESTIONS } from './suggestions.js?v=1.3.33';
+import { auth, connect, disconnect, finishLogin, myPlaylists, trackFromLink, playlistTracks, playlistCoverImages, replacePlaylist, searchTracks, resolveCatalogCandidate } from './spotify.js?v=1.3.33';
+import { validateCandidateCatalog } from './catalog-import.js?v=1.3.33';
+import { playlistCoverAssets } from './playlist-cover.js?v=1.3.33';
+import { sameSong, removeCatalogSlot, applySuggestedTrack } from './catalog-actions.js?v=1.3.33';
+import { preventZoom } from './zoom.js?v=1.3.33';
+import { watchAppUpdates } from './updates.js?v=1.3.33';
+import { viewportLayout, keyboardComposerScrollDelta, MANUAL_KEYBOARD_OFFSET_PX } from './viewport.js?v=1.3.33';
+import { validInjectId, INJECT_ID_KEY, fetchInjectSelection, createInjectMonitor } from './inject.js?v=1.3.33';
+import { remoteKey, saveRemoteKey, consumeRemoteLink, remoteRequest, REMOTE_KEY_STORAGE, isNewRemoteConfirmation, remoteStatusInterval } from './remote.js?v=1.3.33';
+if (globalThis.predifyStartup) globalThis.predifyStartup.moduleMs = globalThis.performance?.now?.() ?? 0;
 try { consumeRemoteLink(); } catch { /* A malformed pairing link must not break the app */ }
 let remoteState = { active: false };
 let remoteBusy = false, remoteReading = false, remoteUnknown = !!remoteKey();
@@ -742,7 +743,7 @@ const remoteDurationInput = $('remote-duration');
 const REMOTE_DURATION_KEY = 'predify.remote.duration.v1';
 try {
   const savedDuration = localStorage.getItem(REMOTE_DURATION_KEY);
-  if (['15','30','60','120'].includes(savedDuration)) remoteDurationInput.value = savedDuration;
+  if (['15','30','60','120','180'].includes(savedDuration)) remoteDurationInput.value = savedDuration;
 } catch { /* Keep the default if this browser cannot read preferences */ }
 remoteDurationInput.addEventListener('change', () => {
   try { localStorage.setItem(REMOTE_DURATION_KEY, remoteDurationInput.value); }
@@ -1349,6 +1350,7 @@ $('export-diagnostics').onclick = async () => {
 };
 setInterval(()=>{if(!document.hidden && $('settings-view').classList.contains('active'))paintDiagnostics();},1000);
 async function start() {
+  if (globalThis.predifyStartup) globalThis.predifyStartup.localStartMs = globalThis.performance?.now?.() ?? 0;
   endDiagnosticTest(); // Close any legacy manually started record, automatic capture continues
   recordDiagnostic('app-start');
   // Start update checks before any Spotify requests or complex UI initialization
@@ -1365,6 +1367,7 @@ async function start() {
   restoreSavedPlaylists();
   applyViewport();
   document.dispatchEvent(new Event('predify:ready'));
+  globalThis.setTimeout?.(() => { if (globalThis.predifyStartup) recordDiagnostic('startup-timing',{operation:'startup',...globalThis.predifyStartup}); },0);
   let connected = false;
   try {
     connected = await finishLogin();
@@ -1380,6 +1383,8 @@ async function start() {
 }
 start().catch(error => {
   console.error('Predify startup failed', error);
+  if(globalThis.predifyStartup) globalThis.predifyStartup.startupError = true;
   document.dispatchEvent(new Event('predify:ready'));
+  globalThis.setTimeout?.(() => { if(globalThis.predifyStartup) recordDiagnostic('startup-timing',{operation:'startup',...globalThis.predifyStartup}); },0);
   try { toast('Falha na inicialização: ' + error.message, true); } catch { /* UI may be incomplete */ }
 });

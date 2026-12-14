@@ -6,7 +6,7 @@ import { buildSequence, validateCatalog, validateOpening, openingConflicts } fro
 import { fetchInjectSelection } from '../inject.js';
 
 const CLIENT_ID = 'ea812e9b0ada47778150c48b62bf02ee';
-const MAX_MS = 2 * 60 * 60 * 1000;
+const MAX_MS = 3 * 60 * 60 * 1000;
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 function stats(values) {
   const v = [...values].sort((a,b) => a-b);
@@ -29,7 +29,7 @@ export function validateStart(input) {
   if (!input || !/^[0-9]{4}$/.test(input.injectId)) throw new Error('Informe o ID de 4 dígitos do Inject');
   if (!['test','live'].includes(input.mode)) throw new Error('Modo inválido');
   const minutes = Number(input.minutes ?? 120);
-  if (!Number.isFinite(minutes) || minutes < 1 || minutes > 120) throw new Error('Use entre 1 e 120 minutos');
+  if (!Number.isFinite(minutes) || minutes < 1 || minutes > 180) throw new Error('Use entre 1 e 180 minutos');
   const out = {injectId:input.injectId,mode:input.mode,durationMs:Math.min(MAX_MS,minutes*60000),diagnosticTestId:typeof input.diagnosticTestId==='string'&&/^[a-f0-9-]{8,64}$/.test(input.diagnosticTestId)?input.diagnosticTestId:null};
   if (input.mode === 'live') {
     if (!/^[A-Za-z0-9]{22}$/.test(input.playlist || '')) throw new Error('Selecione uma playlist');

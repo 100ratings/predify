@@ -11,7 +11,7 @@ function fixture({ios=true,standalone=true,innerHeight=800,innerWidth=390,screen
  const context={navigator:{userAgent:ios?'iPhone':'Desktop',standalone},matchMedia:()=>({matches:standalone}),screen:{height:screenHeight,width:screenWidth},innerHeight,innerWidth,
  document:{documentElement:root,addEventListener:(name,fn)=>events.set(name,fn)},setTimeout:(fn,ms)=>{timers.set(++id,{fn,ms});return id;},clearTimeout:id=>timers.delete(id)};
  vm.runInNewContext(boot,context);
- return {classes,styles,events,timers};
+ return {classes,styles,events,timers,timing:context.predifyStartup};
 }
 test('pre-paint viewport matches idle layout on standalone iPhone, browser, desktop and landscape',()=>{
  for(const options of [{},{ios:false,standalone:false},{standalone:false},{innerWidth:844,innerHeight:390,screenWidth:844,screenHeight:390}]){
@@ -23,9 +23,9 @@ test('pre-paint viewport matches idle layout on standalone iPhone, browser, desk
 });
 test('ready reveals immediately, module failure cannot leave the interface hidden indefinitely',()=>{
  const f=fixture();f.events.get('predify:ready')();
- assert.equal(f.classes.has('app-starting'),false);assert.equal(f.timers.size,0);
+ assert.equal(f.classes.has('app-starting'),false);assert.equal(f.timers.size,0);assert.equal(f.timing.startupFallback,false);
  const failed=fixture();const fallback=[...failed.timers.values()][0];
- assert.equal(fallback.ms,3000);fallback.fn();assert.equal(failed.classes.has('app-starting'),false);
+ assert.equal(fallback.ms,3000);fallback.fn();assert.equal(failed.classes.has('app-starting'),false);assert.equal(failed.timing.startupFallback,true);failed.events.get('predify:ready')();assert.equal(failed.timing.startupFallback,true);
 });
 test('cached state is visible before a stalled OAuth response, normal startup makes no Spotify list read',async()=>{
  const order=[];let resolveLogin;

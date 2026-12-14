@@ -6,7 +6,7 @@ O navegador envia uma fotografia do catálogo, abertura e playlist ao iniciar um
 
 ## Operação
 
-- `POST /api/start`: modo `test` (somente Inject) ou `live` (Spotify), duração entre 1 e 120 minutos
+- `POST /api/start`: modo `test` (somente Inject) ou `live` (Spotify), duração entre 1 e 180 minutos
 - `POST /api/stop`: encerra consultas e impede novos envios, uma alteração já aceita pelo Spotify não pode ser desfeita
 - `GET /api/status`: estado, confirmação e últimas três tentativas, sem credenciais
 - `GET /api/status?diagnostics=1`: histórico privado de até 100 tentativas e observações do Inject, somente na exportação autenticada, mantendo as gravações existentes
@@ -50,7 +50,7 @@ O monitor usa alarmes duráveis em blocos de oito segundos e temporizadores de 5
 
 Alarmes e temporizadores não oferecem precisão exata, latência externa, falhas de rede ou recuperação do processo podem causar pausas, erros do Inject usam recuo exponencial e Retry-After
 
-Limites próprios: duas horas por apresentação, 50 mil tentativas de consulta por dia (cerca de 6h56 a 2/s) e 12 horas de atividade por dia, cotas são compartilhadas com os outros serviços da conta
+Limites próprios: três horas por apresentação, 50 mil tentativas de consulta por dia (cerca de 6h56 a 2/s) e 12 horas de atividade por dia, cotas são compartilhadas com os outros serviços da conta
 
 O teste inicial real, anterior a qualquer mudança no aplicativo, durou três minutos e concluiu 359 leituras, zero erros, intervalo p50/p95 de 500 ms e máximo de 560 ms, resposta do Inject p50 de 58 ms e máximo de 335 ms, parada automática confirmada
 

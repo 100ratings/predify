@@ -82,6 +82,8 @@ Restore the remote receipt on reopening, replace it only when status supplies an
 
 On cold launch, startup.js sets the idle viewport before body parsing and holds the interface until synchronous local settings and playlist cache restoration finishes
 Reveal before awaiting OAuth or any remote response, keep the 3-second fail-open fallback and no-JavaScript visibility, do not add startup Spotify reads or alter the manual keyboard layout
+Serve ordinary launches and same-version static resources from the validated release shell first, bypass cache for version.json, OAuth and explicit transitions to a different release, never substitute a different version's modules
+Record allowlisted startup timestamps and fallback status automatically after releasing the first-paint guard
 
 Keep Últimas 3 tentativas de atualização as an independent collapsed section directly below the daily history
 Show three deduplicated attempts ordered by attempt start time, retain up to 100 for diagnosis export, merge manual/local Inject with remote history, migrate the previous single record without clearing it
@@ -95,5 +97,5 @@ Capture timestamps around existing operations without adding calls, sleeps or st
 Export only allowlisted diagnostic fields, automatically include recorded input words in user-initiated exports and never credentials, keep timing details under Diagnóstico avançado
 These measurements do not establish when the source Inject input occurred or when the Spotify client visually refreshed
 
-Remote presentation choices are 15, 30, 60 and 120 minutes, enforce the two-hour maximum on the server too
+Remote presentation choices are 15, 30, 60, 120 and 180 minutes, enforce the three-hour maximum on the server too
 Expiration uses the persisted server deadline and alarms independently of any browser, do not send newly detected words after the deadline or after a token refresh crosses it

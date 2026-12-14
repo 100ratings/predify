@@ -1,8 +1,8 @@
-import { exportUpdateAttempts, diagnosticErrorKind, ERROR_KINDS } from './update-attempt.js?v=1.3.32';
-import { cleanDeliveryTiming, cleanInjectObservations } from './delivery-timing.js?v=1.3.32';
-import { SEND_REASON_LABELS } from './send-diagnostics.js?v=1.3.32';
-import { APP_VERSION, BUILD_ID } from './version.js?v=1.3.32';
-import { metricKey,metricDay,countAttempt,countResult,mergeMetrics,metricCount } from './request-metrics.js?v=1.3.32';
+import { exportUpdateAttempts, diagnosticErrorKind, ERROR_KINDS } from './update-attempt.js?v=1.3.33';
+import { cleanDeliveryTiming, cleanInjectObservations } from './delivery-timing.js?v=1.3.33';
+import { SEND_REASON_LABELS } from './send-diagnostics.js?v=1.3.33';
+import { APP_VERSION, BUILD_ID } from './version.js?v=1.3.33';
+import { metricKey,metricDay,countAttempt,countResult,mergeMetrics,metricCount } from './request-metrics.js?v=1.3.33';
 const LEGACY_KEY='predify.diagnostics.v1', PREFIX='predify.diagnostics.v2.',TESTS_KEY='predify.diagnostic-tests.v2',REMOTE_KEY='predify.remote-metrics.v2';
 const LIMIT=2000, RETENTION_MS=14*86400000;
 const uuid=()=>globalThis.crypto?.randomUUID?.() || Date.now().toString(16)+'-'+Math.random().toString(16).slice(2);
@@ -17,14 +17,14 @@ function prune() {
 }
 prune();
 const persist=()=>{ledger.updatedAt=Date.now();write(key,ledger);};
-const allowedEvents=new Set(['app-start','spotify-response','spotify-network-error','spotify-wait','remote-response','remote-network-error','remote-state','request-start','request-result','cache-hit','cache-miss','playlist-switch','playlist-reload','manual-send','test-start','test-end','cooldown-blocked','manual-readiness','manual-blocked','inject-blocked','inject-observation','remote-readiness','remote-start-blocked','remote-start-attempt','send-accepted','send-failed']);
+const allowedEvents=new Set(['app-start','startup-timing','spotify-response','spotify-network-error','spotify-wait','remote-response','remote-network-error','remote-state','request-start','request-result','cache-hit','cache-miss','playlist-switch','playlist-reload','manual-send','test-start','test-end','cooldown-blocked','manual-readiness','manual-blocked','inject-blocked','inject-observation','remote-readiness','remote-start-blocked','remote-start-attempt','send-accepted','send-failed']);
 const allowedOperations=new Set(['profile','playlists','playlist-items','playlist-images','track','search','token','selection','other','status','start','stop','sync','startup','playlist-switch','playlist-reload','manual-send']);
 function cleanEvent(name,details={},at=Date.now()) {
   const event={at,event:allowedEvents.has(name)?name:'other',version:typeof details.version==='string'&&/^\d+\.\d+\.\d+$/.test(details.version)?details.version:APP_VERSION};
   if(allowedOperations.has(details.operation))event.operation=details.operation;
   if(['spotify','spotify-auth','inject','cloudflare-control'].includes(details.service))event.service=details.service;
   if(['GET','POST','PUT','DELETE'].includes(details.method))event.method=details.method;
-  for(const k of ['status','ms','retryAfter','polls','errors','changes','items','apiCalls'])if(Number.isFinite(details[k]))event[k]=Math.max(0,Math.round(details[k]));
+  for(const k of ['status','ms','retryAfter','polls','errors','changes','items','apiCalls','bootstrapMs','moduleMs','localStartMs','readyMs','revealMs'])if(Number.isFinite(details[k]))event[k]=Math.max(0,Math.round(details[k]));
   for(const k of ['testId','requestId'])if(validId(details[k]))event[k]=details[k];
   if(Array.isArray(details.reasonCodes))event.reasonCodes=[...new Set(details.reasonCodes.filter(reason=>Object.hasOwn(SEND_REASON_LABELS,reason)))].slice(0,20);
   for(const k of ['count','previousCount'])if(typeof details[k]==='string'&&/^[0-9]{1,40}$/.test(details[k]))event[k]=details[k];
@@ -34,7 +34,7 @@ function cleanEvent(name,details={},at=Date.now()) {
   if(['backup','write'].includes(details.stage))event.stage=details.stage;
   if(typeof details.ready==='boolean')event.ready=details.ready;
   if(details.reason==='QUOTA_EXCEEDED')event.reason=details.reason;
-  for(const k of ['active','hasError','reported'])if(typeof details[k]==='boolean')event[k]=details[k];
+  for(const k of ['active','hasError','reported','startupFallback','startupError'])if(typeof details[k]==='boolean')event[k]=details[k];
   return event;
 }
 export function currentDiagnosticTest() {

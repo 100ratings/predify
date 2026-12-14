@@ -258,9 +258,9 @@ test('three remote attempts survive offline sends, restart and session changes w
  }finally{globalThis.fetch=originalFetch;Date.now=originalNow;}
 });
 
-test('remote durations are limited to two hours on the server, one-minute read-only diagnostics remain valid',()=>{
- for(const minutes of [15,30,60,120])assert.equal(validateStart({injectId:'5156',mode:'test',minutes}).durationMs,minutes*60000);
- for(const minutes of [121,180,240])assert.throws(()=>validateStart({injectId:'5156',mode:'test',minutes}),/120 minutos/);
+test('remote durations are limited to three hours on the server, one-minute read-only diagnostics remain valid',()=>{
+ for(const minutes of [15,30,60,120,180])assert.equal(validateStart({injectId:'5156',mode:'test',minutes}).durationMs,minutes*60000);
+ for(const minutes of [181,240])assert.throws(()=>validateStart({injectId:'5156',mode:'test',minutes}),/180 minutos/);
  assert.equal(validateStart({injectId:'5156',mode:'test',minutes:1}).durationMs,60000);
 });
 
